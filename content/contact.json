@@ -1,0 +1,88 @@
+{
+  "intro": "In case you want to reach me for something, write to me. I'll respond whenever I'm available.",
+  "no_social": "I do NOT have any modern social media accounts: no X, Reddit, Twitch, Instagram, Facebook, TikTok, Snapchat, LinkedIn, or anything that promotes hyper-connectivity.",
+  "groups": [
+    {
+      "title": "Write to me",
+      "items": [
+        {
+          "label": "Email",
+          "value": "yayitzz@proton.me",
+          "href": "mailto:yayitzz@proton.me",
+          "copy": true
+        },
+        {
+          "label": "Signal",
+          "value": "Signal",
+          "href": "https://signal.me/#eu/p4QNs3UwVSDeTKwM0Lz2MUNSlgxxGPVU5KOw-7IPL0gdiPXyyNZMBo0NhKcLjWgz"
+        }
+      ]
+    },
+    {
+      "title": "Talk to me",
+      "items": [
+        {
+          "label": "IRC",
+          "value": "@yayo on libera · @yayitzz on OFTC"
+        },
+        {
+          "label": "XMPP",
+          "value": "yayo@xmpp.social",
+          "copy": true
+        },
+        {
+          "label": "Session",
+          "copy": true,
+          "copy_value": "051944885b20e800aaffa29dd1876bcc0913acfbe1ca54023adb61003286ec0c2d",
+          "copy_label": "Copy session token"
+        }
+      ]
+    },
+    {
+      "title": "Read me elsewhere",
+      "items": [
+        {
+          "label": "Substack",
+          "value": "elyayoveloz.substack.com",
+          "href": "https://elyayoveloz.substack.com/about"
+        },
+        {
+          "label": "YouTube",
+          "value": "@elyayoveloz",
+          "href": "https://youtube.com/@elyayoveloz"
+        },
+        {
+          "label": "ResearchGate",
+          "value": "Luis De Leon",
+          "href": "https://www.researchgate.net/profile/Luis-De-Leon-14?ev=hdr_xprf&_sg=jlgTVriqArpzUro4rL1X7QPrFO8E>"
+        }
+      ]
+    },
+    {
+      "title": "My work",
+      "items": [
+        {
+          "label": "Codeberg",
+          "value": "Its-Yayo",
+          "href": "https://codeberg.org/Its-Yayo"
+        },
+        {
+          "label": "GitLab",
+          "value": "Its-Yayo",
+          "href": "https://gitlab.com/Its-Yayo"
+        },
+        {
+          "label": "GitHub",
+          "value": "Its-Yayo",
+          "href": "https://www.github.com/Its-Yayo"
+        }
+      ]
+    }
+  ],
+  "identity": {
+    "orcid": "0009-0000-2794-8609",
+    "orcid_href": "https://orcid.org/0009-0000-2794-8609",
+    "pgp_fingerprint": "FE3B 3B6F 8014 66F4 B5DA  C614 02E4 BC81 05EE 197E",
+    "pgp_key": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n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\nUaiPd2gZkVz2YaAtQaYl4hhHM9nz\n=mCF9\n-----END PGP PUBLIC KEY BLOCK-----"
+  }
+}

@@ -1,6 +1,2 @@
-*.gem
-.bundle
-.jekyll-cache
-.sass-cache
-_site
-PDFs/
+node_modules/
+dist/

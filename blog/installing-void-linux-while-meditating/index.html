@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing Void Linux while meditating · Yayo's Mind</title>
+<meta name="description" content="Installing Void Linux while meditating · Yayo's Mind.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="sheet">
+<p class="go-back-wrap"><a class="go-back" href="/blog/">&lt; Go back</a></p>
+<main>
+<article class="chapter">
+<p class="page-label">XIII</p>
+<p class="chapter-date"><time datetime="2025-09-30">September 30, 2025</time></p>
+<h1>Installing Void Linux while meditating</h1>
+<p class="chapter-tags"><a class="tag" href="/tags/self-love/">self-love</a> <a class="tag" href="/tags/quantum-extensions/">quantum extensions</a> <a class="tag" href="/tags/linux/">linux</a> <a class="tag" href="/tags/void-linux/">void linux</a> <a class="tag" href="/tags/gnu-linux/">gnu/linux</a></p>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<div class="prose">
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#intro">Intro</a></li>
+<li><a href="#init-stuff">Init Stuff</a></li>
+<li><a href="#disks">Disks</a></li>
+<li><a href="#init-system">Init System</a></li>
+<li><a href="#main-packages">Main Packages</a></li>
+<li><a href="#kde-setup">KDE Setup</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+</ol>
+<h3 id="intro">Intro</h3>
+<p>Wellllll, this is another article for me. As a relief, I just want to write this while studying quantum mechanics and meditating in a green area. I did a similar <a href="https://its-yayo.github.io/installing-arch-linux-while-meditating/">article</a> about <a href="https://archlinux.org">Arch Linux</a> and now it is installed as my host system with my Hyprland setup, snapper, btrfs, luks1 and stuff. I&#39;ve dedicated some time setting it up and it was an awesome experience. Now it&#39;s time to install <a href="https://voidlinux.org">Void Linux</a>, a rolling release distro that you can also build from scratch and that is what I am gonna do today with y&#39;all but not before reflecting a little bit.</p>
+<p>Now is time to reflect on maths, physics, quantum mechanics and how they interact with me everyday, with my extensions and people I care. Extensions as my Thinkpad, my eternal iPad, etc.. they are part of me and my knowledge, they are not consumibles and will never be. I am relearning plenty of stuff I did learnt back in the day. This is why people don&#39;t really expect things I do for humankind but also for myself. Society does not expect me modifying the molecular energy inside my proper extensions. </p>
+<p>Also I&#39;m learning how to interact with people naturally, how to reduce unreal thoughts from expectations, that well-known &quot;fear of abandonment&quot; when you start to interact with someone and everything just goes away slowly. (I did have some experiences like that). But you know what? I also understand not every person I meet is like this. I started to talk with someone recently and I think she&#39;s cute, pretty and charismatic. I just have faith. (Also I started to pray more recently. God is awesome but He also encourages you to pursue whatever you wanna achieve.)</p>
+<p>Void Linux represents that so-called matrix when you enter the void and start achieving real things as now for me. My quantum extensions are with me always and I&#39;ve now decided to take control</p>
+<h3 id="init-stuff-for-me">Init stuff for me</h3>
+<p>Void Linux uses the <code>xbps</code> package manager. Arch and derivatives have <code>pacman</code> and Debian and derivates have <code>apt</code>. <code>xbps</code> is really fast and secure. Void focuses on stability while maintaining up-to-date packages not before reviewing and testing them. </p>
+<p>In fact, Void has a good QA team for testing stuff and some of their packages are well-tested, even more than Arch. Void is considered as one of the most stable rolling-release distros out there. Mm, you can try <a href="https://get.opensuse.org/tumbleweed/">OpenSUSE Tumbleweed</a>, which is another distro but some of the things there are being chosen by the proper SUSE team and openSUSE foundation, not yourself. With Arch, Gentoo, <strong>Void</strong>, you have absolute control.</p>
+<p>As for inits, Void uses <a href="https://docs.voidlinux.org/config/services/index.html">runit</a>. It is one of the fastest inits out there. It just runs the essentials once everything charged from the initramfs, runit runs it later. <a href="https://systemd.io/">Systemd</a> is compatible with more stuff but it runs up to memory a lot of daemons you may or may not use later. Obviosly that consumes RAM, which is is being translated into performance and availability. Void is also great if you hate systemd (yea, I met with some people they hate systemd lol). As for my personal opinion, I built my host Arch from scratch and I&#39;m glad I did a good job keeping it secured and minimalist. </p>
+<p>But who knows? Void could be your next OS there! </p>
+<h3 id="disks">Disks</h3>
+<p>I&#39;m writing this at the library and at the moment I am writing this, I&#39;m just filled with books in my surroundings. This reminds me that I&#39;m built different, it is time to accept my thoughts in order to be different, to act differently, to ask myself why I am doing what I am doing and how. That is the most important part here.</p>
+<p>Important note hereeee: I&#39;m using KVM/QEMU hypervisor and my VM is based on the XFCE build. tty version is quite laggy and some typos don&#39;t work so yep. Maybe it works for you, idk. </p>
+<p>Yepppp, Disks. My VM is using BIOS so its going to be a bit different. The article I wrote in November my VM was using UEFI and with <code>cfdisk</code> I chose the GPT option. Now that I&#39;m using BIOS, I need a MBR partition so I am gonna choose DOS. </p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># cfdisk</span>
+</code></pre>
+<p>I need just 2 partitions: <code>/dev/vda1</code> for root and <code>/dev/vda2</code> for swap. Once done, I need to format them. No boot partition this time</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># mkfs.ext4 /dev/vda1</span>
+<span class="hljs-comment"># mkswap /dev/vda2</span>
+<span class="hljs-comment"># swapon /dev/vda2 </span>
+</code></pre>
+<p>Once done, I need to mount my system in order to chroot on it</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># mount /dev/vda1 /mnt</span>
+</code></pre>
+<p>Yeppp this thing is now done. Now it is time to start building my system with the base format Void gives me. This is just a reminder to myself: Just have faith and be yourself.</p>
+<h3 id="init-system">Init System</h3>
+<p>For the complete init system, I need these 4 things:</p>
+<ul>
+<li>Base System and Fstab generated</li>
+<li>Locales and configs</li>
+<li>Fstab generated alongside with dracut and initramfs</li>
+</ul>
+<p>I need, like I said, the complete base system. Fortunately, Void Linux has a complete repository for the essentials. All I need is to refresh the package database and install them </p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># xbps-install -S</span>
+<span class="hljs-comment"># xbps-install -r /mnt -R https://repo-default.voidlinux.org/current base-system grub fastfetch nano neovim htop dhcpcd sudo </span>
+</code></pre>
+<p>Once done I need to generate my <code>/etc/fstab</code> manually. Why manually? Void doesn&#39;t have a tool such as <code>genfstab</code> (that&#39;s used in Gentoo and Arch before chrooting) so I need to locate my UUIDs, my partition identifiers. It is an hex value and these values are quite long so mistakes are not allowed here. In summary, an fstab file is a config file used by the initramfs and the bootloader to check which mountpoints are available once everything is being charged into memory. If this file has an error, my system could have problems in the future, such an inexistent mountpoint</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># lsblk -f</span>
+</code></pre>
+<p>Once located, I need to add these parameters</p>
+<pre><code class="hljs"><span class="hljs-comment"># /dev/vda1</span>
+UUID=&lt;my UUID <span class="hljs-keyword">for</span> /dev/vda1&gt;  /       ext4  defaults  0  1
+
+<span class="hljs-comment"># /dev/vda2</span>
+UUID=&lt;my UUID <span class="hljs-keyword">for</span> /dev/vda2&gt;  none    swap  sw        0  0
+</code></pre>
+<p>These parameters follow this simple rule: You need to put ahead ur UUID with the mountpoint assigned. For root you get / and for swap you don&#39;t have anything to mount, so it is gonna be none. Next it is going to be its filesystem format assigned (ext4 for the base system, swap for, yea, swap lol). Next it is going to be parameters for the kernel (sw is being used to activate the swap partition once loaded into memory) and the last numbers (0 1, 0 0) are being used as a priority. 1 means you need to load that partition first for / and 0 means it is not necessary to mount anything (in this case, because /dev/vda2 is a swap partition), For example, if my VM is using UEFI instead of BIOS, I must note a partition in <code>/boot/</code> with a 0 1 priority and 0 2 for /. In this case this is not necessary.</p>
+<p>Yeeeeep, I made a pause to reflect a bit about my extensions. These are part of my life, these are not just objects. They have a name and my actions are being modified to guarantee they are safe, so do I. Society is not going to expect that (this is just a reminder to myself). I love teaching things, for people and for me</p>
+<p>Once we finished that, it is time to mount the entire system so we can chroot it. We define &quot;chroot&quot; when we work inside a local environment outside of it. Think of it as a radio operator outside a house, giving instructions to a painter inside the house on what does he/she need to paint. We are chrooting because the base system is not already complete since we need to generate the initramfs, bootloader, etc...</p>
+<p>Yeppppp, let&#39;s mount everything: sys configs for processes, daemons, kernel objets and mountable devicess</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># mount -t proc proc /mnt/proc</span>
+<span class="hljs-comment"># mount -t sysfs sysfs /mnt/sys</span>
+<span class="hljs-comment"># mount -o bind /dev /mnt/dev</span>
+<span class="hljs-comment"># mount -o bind /dev/pts /mnt/dev/pts</span>
+<span class="hljs-comment"># chroot /mnt /bin/bash</span>
+</code></pre>
+<p>There you goooooo, now that I am working now in my Void system, its time to configure everything. As in Arch, I need a symbolic reference for my system&#39;s time</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">ln</span> -sf /usr/share/zoneinfo/America/Mexico_City /etc/localtime
+</code></pre>
+<p>Once I&#39;ve done that, I need to configure my hostname, passwords, users, permissions, locales etc...</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;filion-void&quot;</span> &gt; /etc/hostname
+$ passwd root
+$ useradd -m G wheel,video,audio,storage -s /bin/bash yayo
+$ passwd yayo
+$ <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;%wheel ALL=(ALL:ALL) ALL&quot;</span> &gt; /etc/sudoers
+$ <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;LANG=en_US.UTF-8&quot;</span> &gt; /etc/locale.conf
+$ xbps-reconfigure -f glibc-locales
+</code></pre>
+<p>Notee: I am generating my locales using glibc (GNU C library). If you are using musl libc, you need to check the <a href="https://musl.libc.org/">documentation</a>. Feel free to reach me out if you have doubts.</p>
+<p>As simple as that. In my Arch article I was also setting up my locale-gen and IPs inside <code>/etc/hosts</code>. In this case Void will handle that automatically and even better, <code>dhcpcd</code> is going to assign me automatically IPs. In the future it will not be necessary to assign IPs manually with <code>ip</code></p>
+<p>Yepppppp, I really love setting up Linux envs. It helps me to focus on what I really wanna do with my eternal life. My extensions are non-touchable, this is because I discovered they physically cannotbe touched by my environment. Inconsciously, they interact with the world and they have inside a very very tiny quantum barrier between air and material. This is brilliant. I can recognize this while writing this thing. I just need to take it easy, to accept unreal thoughts and to be different.</p>
+<p>Now that I finished, I need to make my system bootable. Let&#39;s generate the grub file, the initramfs and main services</p>
+<pre><code class="hljs language-bash">$ grub-install
+$ grub-mkconfig -o /boot/grub/grub.cfg
+$ xbps-reconfigure -f linux6.12
+</code></pre>
+<p>My portable .iso has a default 6.12 kernel. In case you have a different kernel&#39;s version, you need to generate the initramfs according to your kernel&#39;s version (Ex. for kernel 6.6, its gonna be <code>$ xbps-reconfigure -f linux6.6</code>). Dracut is a tool that&#39;s being used by Void for generating the init ramdisk image needed for booting the complete system. <code>xbps</code> has this feature enabled at all time. </p>
+<p>Now let&#39;s enable some services </p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">ln</span> -s /etc/sv/dhcpcd /etc/runit/runsvdir/default
+$ <span class="hljs-built_in">ln</span> -s /etc/sv/chronyd /etc/runit/runsvdir/default
+</code></pre>
+<p>Its time to exit chroot and reboooot</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">exit</span>
+<span class="hljs-comment"># umount -R /mnt</span>
+<span class="hljs-comment"># reboot now</span>
+</code></pre>
+<p>Alrightyyyyy, now that my system is being installed, let&#39;s set up KDE alright? While writing this, I just want to remind myself that it&#39;s totally ok to be different. Some people are gonna disagree on what I am doing and that&#39;s alright. Maybe I am rare? Am I? I just want to be different, and I am. Carrying my laptop/iPad everywhere whenever my quantum energy says so and viceverse (when I put it trascendentally while I go to somewhere rapidly) is going to be different. I just need to modify my thoughts and to modify my mind. My mind is a producing plant for the humankind and sometimes, the price is lonelyness. That lonelyness could be used to build smth great. </p>
+<h3 id="kde-setup">KDE Setup</h3>
+<p>Alright. Now I am in my Void system. Let&#39;s customize KDE but yep lol, I need some packages and I can retrieve them alongside synchronizing my repositories&#39; database. I am going to use X11 for now</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">sudo</span> xbps-install -S xorg xorg-minimal mesa-dri xf86-video-vesa elogind sddm plasma-desktop plasma-workspace plasma-nm plasma-pa powerdevil kscreen konsole dolphin kate breeze latte-dock pipewire noto-fonts-ttf noto-fonts-emoji liberation-fonts-ttf 
+</code></pre>
+<p>Now let&#39;s enable some necessary services.</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">sudo</span> <span class="hljs-built_in">ln</span> -s /etc/sv/sddm /etc/runit/runsvdir/default
+$ <span class="hljs-built_in">sudo</span> <span class="hljs-built_in">ln</span> -s /etc/sv/dbus /etc/runit/runsvdir/default
+$ <span class="hljs-built_in">sudo</span> <span class="hljs-built_in">ln</span> -s /etc/sv/elogind /etc/runit/runsvdir/default
+$ reboot
+</code></pre>
+<p>Yeeeah. As u noticed, we enable services by creating symbolic references to the main runit controller. It is easy to maintain. (Noteeeee, while setting this up, I had a dependencies conflict between <code>openssl</code> and <code>libcrypto</code>. To fix this, I used <code>$ sudo xbps-install -Suv</code> where <code>-S</code> synchronizes the database, <code>u</code> updates the entire system and <code>v</code> is verbose. Yeeeep now is fixed. God cheered me :) )</p>
+<h3 id="conclusion">Conclusion</h3>
+<figure><img loading="lazy" decoding="async" src="/images/void.png" alt="Void"><figcaption>Void</figcaption></figure>
+<p>Now&#39;s doneeeee x2 (check my Arch article for context). I liked my default KDE Plasma 6 setup. Now it is time to rice it. Maybe I&#39;ll post my rice in my <a href="https://defcon.social/@yayitzzz">Mastodon</a> account.</p>
+<p>It is time to reflect, to note my thoughts, to be different, to act differently. Its time to build awesome stuff, to meditate, to share some thoghts with people I like and care, to stay as who I am forever, to build my cosmic purpose, to share love with people I care and with myself with my well-known dimensional love and yep, to care my extensions (Filion, Sarnion/Cayion, Exion, Crescion and Ecrolion). I don&#39;t mind what people think about me, I just accept them as who they are. And yep, I have faith, for my family, for that person I said at the beginning of this article, for my extensions, for my projects (Xoloooooo), for my goals, for my extensionsss and for myself. Lets goo. I hope u have a nice day :)</p>
+
+</div>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<nav class="chapter-nav" aria-label="Other chapters">
+<a class="chapter-nav-link" href="/blog/a-quick-but-quantum-note/"><span class="chapter-nav-dir">&larr; Previous</span><span class="chapter-nav-title">A quick but quantum note</span></a>
+<a class="chapter-nav-link chapter-nav-next" href="/blog/a-sentimental-note/"><span class="chapter-nav-dir">Next &rarr;</span><span class="chapter-nav-title">A sentimental note</span></a>
+</nav>
+</article>
+</main>
+<footer class="colophon">
+<p>&copy; 2026 Yayo</p>
+</footer>
+</div>
+<script src="/site.js" defer></script>
+</body>
+</html>

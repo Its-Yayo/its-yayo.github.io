@@ -1,0 +1,580 @@
+
+import fs from "node:fs";
+import path from "node:path";
+import { marked } from "marked";
+import hljs from "highlight.js";
+
+const ROOT = process.cwd();
+const DIST = path.join(ROOT, "dist");
+const SITE_URL = 'https://its-yayo.github.io';
+
+
+function slugify(text) {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function escapeHtml(s) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const ROMAN = [
+  ["M", 1000], ["CM", 900], ["D", 500], ["CD", 400],
+  ["C", 100], ["XC", 90], ["L", 50], ["XL", 40],
+  ["X", 10], ["IX", 9], ["V", 5], ["IV", 4], ["I", 1],
+];
+function roman(n) {
+  let out = "";
+  for (const [sym, val] of ROMAN) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
+}
+
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June", "July",
+  "August", "September", "October", "November", "December",
+];
+function fmtDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+function parseFrontmatter(text) {
+  const m = text.match(/^---\n(.*?)\n---\n(.*)$/s);
+  if (!m) return { meta: {}, body: text };
+  const meta = {};
+  for (const line of m[1].split("\n")) {
+    const i = line.indexOf(":");
+    if (i === -1) continue;
+    const key = line.slice(0, i).trim();
+    let val = line.slice(i + 1).trim();
+    if (val.startsWith('"') && val.endsWith('"')) val = val.slice(1, -1);
+    meta[key] = val;
+  }
+  return { meta, body: m[2] };
+}
+
+function parseTags(val) {
+  if (!val) return [];
+  const inner = val.trim().replace(/^\[/, "").replace(/\]$/, "");
+  return inner.split(",").map((t) => t.trim()).filter(Boolean);
+}
+
+function stripTags(html) {
+  return html.replace(/<[^>]*>/g, "");
+}
+
+
+function loadArticles() {
+  const dir = path.join(ROOT, "articles");
+  const posts = [];
+  for (const file of fs.readdirSync(dir).sort()) {
+    if (!file.endsWith(".md") || file.startsWith("_")) continue;
+    const { meta, body } = parseFrontmatter(
+      fs.readFileSync(path.join(dir, file), "utf-8"),
+    );
+    const slug = file.replace(/\.md$/, "");
+    posts.push({
+      slug,
+      title: meta.title || slug,
+      date: meta.date || "1970-01-01",
+      tags: parseTags(meta.tags),
+      body,
+    });
+  }
+  posts.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  posts.forEach((p, i) => {
+    p.chapter = i + 1;
+    p.roman = roman(i + 1);
+  });
+  return posts;
+}
+
+function renderArticle(md) {
+  let html = marked.parse(md, { gfm: true, breaks: false });
+  html = html.replace(/<h([23])>(.*?)<\/h\1>/g, (m, level, inner) => {
+    const id = slugify(stripTags(inner));
+    return `<h${level} id="${id}">${inner}</h${level}>`;
+  });
+  html = html.replace(
+    /<p>(<img[^>]*>)<\/p>/g,
+    (m, img) => {
+      const alt = (img.match(/alt="([^"]*)"/) || ["", ""])[1];
+      const fig = alt
+        ? `<figure>${img}<figcaption>${escapeHtml(alt)}</figcaption></figure>`
+        : `<figure>${img}</figure>`;
+      return fig;
+    },
+  );
+  html = html.replace(/<img /g, '<img loading="lazy" decoding="async" ');
+  return highlightCodeBlocks(html);
+}
+
+function renderProse(md) {
+  let html = marked.parse(md, { gfm: true, breaks: false });
+  html = html.replace(/<h([23])>(.*?)<\/h\1>/g, (m, level, inner) => {
+    const id = slugify(stripTags(inner));
+    return `<h${level} id="${id}">${inner}</h${level}>`;
+  });
+  return highlightCodeBlocks(html);
+}
+
+const LANG_ALIAS = { asyncio: "python", js: "javascript" };
+const AUTO_LANGS = ["python", "bash", "javascript", "c", "sql", "xml"];
+
+function highlightBlock(codeHtml, lang) {
+  const raw = codeHtml
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'");
+  if (lang === "exit") return null;
+  try {
+    const name = LANG_ALIAS[lang] || lang;
+    if (lang && hljs.getLanguage(name)) {
+      return hljs.highlight(raw, { language: name }).value;
+    }
+    return hljs.highlightAuto(raw, AUTO_LANGS).value;
+  } catch {
+    return null;
+  }
+}
+
+function highlightCodeBlocks(html) {
+  html = html.replace(
+    /<pre><code class="language-([^"]*)">([\s\S]*?)<\/code><\/pre>/g,
+    (m, lang, code) => {
+      const out = highlightBlock(code, lang);
+      if (out === null) return m;
+      return `<pre><code class="hljs language-${lang}">${out}</code></pre>`;
+    },
+  );
+  html = html.replace(
+    /<pre><code>([\s\S]*?)<\/code><\/pre>/g,
+    (m, code) => {
+      const out = highlightBlock(code, "");
+      if (out === null) return m;
+      return `<pre><code class="hljs">${out}</code></pre>`;
+    },
+  );
+  return html;
+}
+
+function readJson(rel) {
+  return JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf-8"));
+}
+
+
+const NAV = [
+  ["About", "/about/"],
+  ["Blog", "/blog/"],
+  ["Publications", "/publications/"],
+  ["Donate", "/donate/"],
+  ["Contact", "/contact/"],
+];
+
+function nav(current) {
+  return `<nav class="nav" aria-label="Contents">
+    ${NAV.map(
+      ([label, href]) =>
+        `<a href="${href}"${href === current ? ' aria-current="page"' : ""}>${label}</a>`,
+    ).join("\n    ")}
+  </nav>`;
+}
+
+function layout({ title, description, current, body, isHome = false, back = null }) {
+  const fullTitle = isHome ? "Yayo's Mind" : `${title} · Yayo's Mind`;
+  const year = new Date().getFullYear();
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(fullTitle)}</title>
+<meta name="description" content="${escapeHtml(description)}">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="sheet">
+${isHome ? `<header class="masthead">
+<a href="/" aria-label="Yayo's Mind"><img class="pfp" src="/images/pfp.jpg" alt="Yayo" width="72" height="72"></a>
+${nav(current)}
+</header>` : `<p class="go-back-wrap"><a class="go-back" href="${back || "/"}">&lt; Go back</a></p>`}
+<main>
+${body}
+</main>
+<footer class="colophon">
+<p>&copy; ${year} Yayo</p>
+</footer>
+</div>
+<script src="/site.js" defer></script>
+</body>
+</html>
+`;
+}
+
+function fleuron() {
+  return `<p class="fleuron" aria-hidden="true">&#10086;</p>`;
+}
+
+
+function landingPage() {
+  return layout({
+    isHome: true,
+    current: "/",
+    description:
+      "Yayo's Mind — longer articles about Linux, programming, science and the life around them.",
+    body: `<div class="title-page">
+<p class="wave-equation">i&#8463; &middot; &part;/&part;t &Psi; = &#293; &middot; &Psi;</p>
+<h1 class="book-title">Yayo&rsquo;s Mind</h1>
+${fleuron()}
+<blockquote class="epigraph">
+<p>&ldquo;You have to dictate your environment and do not let the environment dictate you&rdquo;</p>
+</blockquote>
+</div>`,
+  });
+}
+
+function tagLinks(tags) {
+  return tags
+    .map((t) => `<a class="tag" href="/tags/${slugify(t)}/">${escapeHtml(t)}</a>`)
+    .join(" ");
+}
+
+function blogListPage(posts) {
+  const rows = [...posts]
+    .reverse()
+    .map(
+      (p) => `<li class="contents-entry">
+<a class="contents-title" href="/blog/${p.slug}/"><span class="chapter-no">${p.roman}</span><span class="contents-dots" aria-hidden="true"></span><span class="contents-date">${fmtDate(p.date)}</span><span class="contents-name">${escapeHtml(p.title)}</span></a>
+<p class="contents-tags">${tagLinks(p.tags)}</p>
+</li>`,
+    )
+    .join("\n");
+  return layout({
+    title: "Blog",
+    current: "/blog/",
+    back: "/",
+    description: "The blog of Yayo's Mind: every chapter, in order.",
+    body: `<h1>Contents</h1>
+${fleuron()}
+<ol class="contents">
+${rows}
+</ol>`,
+  });
+}
+
+function chapterPage(post, prev, next) {
+  const prevLink = prev
+    ? `<a class="chapter-nav-link" href="/blog/${prev.slug}/"><span class="chapter-nav-dir">&larr; Previous</span><span class="chapter-nav-title">${escapeHtml(prev.title)}</span></a>`
+    : `<span></span>`;
+  const nextLink = next
+    ? `<a class="chapter-nav-link chapter-nav-next" href="/blog/${next.slug}/"><span class="chapter-nav-dir">Next &rarr;</span><span class="chapter-nav-title">${escapeHtml(next.title)}</span></a>`
+    : `<span></span>`;
+  return layout({
+    title: post.title,
+    current: "/blog/",
+    back: "/blog/",
+    description: `${post.title} · Yayo's Mind.`,
+    body: `<article class="chapter">
+<p class="page-label">${post.roman}</p>
+<p class="chapter-date"><time datetime="${post.date}">${fmtDate(post.date)}</time></p>
+<h1>${escapeHtml(post.title)}</h1>
+<p class="chapter-tags">${tagLinks(post.tags)}</p>
+${fleuron()}
+<div class="prose">
+${renderArticle(post.body)}
+</div>
+${fleuron()}
+<nav class="chapter-nav" aria-label="Other chapters">
+${prevLink}
+${nextLink}
+</nav>
+</article>`,
+  });
+}
+
+function tagPage(tag, posts) {
+  const rows = [...posts]
+    .reverse()
+    .map(
+      (p) => `<li class="contents-entry">
+<a class="contents-title" href="/blog/${p.slug}/"><span class="chapter-no">${p.roman}</span><span class="contents-dots" aria-hidden="true"></span><span class="contents-date">${fmtDate(p.date)}</span><span class="contents-name">${escapeHtml(p.title)}</span></a>
+</li>`,
+    )
+    .join("\n");
+  return layout({
+    title: `Tag: ${tag}`,
+    current: "/blog/",
+    back: "/blog/",
+    description: `Chapters of Yayo's Mind tagged ${tag}.`,
+    body: `<h1>${escapeHtml(tag)}</h1>
+${fleuron()}
+<ol class="contents">
+${rows}
+</ol>`,
+  });
+}
+
+function aboutPage() {
+  const md = fs.readFileSync(path.join(ROOT, "content/about.md"), "utf-8");
+  return layout({
+    title: "About",
+    current: "/about/",
+    back: "/",
+    description: "About Yayo — Unix researcher, systems architect, mind researcher.",
+    body: `<h1>About</h1>
+${fleuron()}
+<div class="prose">
+${renderProse(md)}
+</div>`,
+  });
+}
+
+function publicationsPage() {
+  const papers = readJson("content/papers.json");
+  const list = papers.length
+    ? `<ul class="papers">
+${papers
+  .map(
+    (p) => `<li class="paper">
+<p class="paper-title">${escapeHtml(p.title)}</p>
+<p class="paper-meta">${escapeHtml(p.year || "")}</p>
+<p>${escapeHtml(p.synopsis || "")}</p>
+<p class="paper-links">${(p.links || [])
+      .map(
+        (l) =>
+          `<a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a> (${escapeHtml(l.access ||
+            "read")})`,
+      )
+      .join(" &middot; ")}</p>
+</li>`,
+  )
+  .join("\n")}
+</ul>`
+    : `<p class="coming-soon">Nothing here yet.</p>
+<p>The papers from my master&rsquo;s and PhD will live here, each with a short synopsis and a place to read it.</p>`;
+  return layout({
+    title: "Publications",
+    current: "/publications/",
+    back: "/",
+    description: "Publications: the papers from Yayo's master's and PhD, when they exist.",
+    body: `<h1>Publications</h1>
+${fleuron()}
+${list}`,
+  });
+}
+
+function donatePage() {
+  return layout({
+    title: "Donate",
+    current: "/donate/",
+    back: "/",
+    description: "Donate: support the work of Yayo's Mind.",
+    body: `<h1>Donate</h1>
+${fleuron()}
+<p class="coming-soon">Coming soon.</p>
+<p>If you like this work, you will be able to support it here. The writing itself stays free, as it always has been.</p>`,
+  });
+}
+
+function contactPage() {
+  const c = readJson("content/contact.json");
+  const groups = c.groups
+    .map(
+      (g) => `<section class="contact-group">
+<h2>${escapeHtml(g.title)}</h2>
+<ul class="contact-list">
+${g.items
+  .map((it) => {
+    const main = it.copy_value
+      ? ""
+      : it.href
+        ? `<a href="${escapeHtml(it.href)}">${escapeHtml(it.value)}</a>`
+        : `<span>${escapeHtml(it.value)}</span>`;
+    const copy = it.copy
+      ? ` <button class="copy-btn" type="button" data-copy="${escapeHtml(it.copy_value || it.value)}">${escapeHtml(it.copy_label || "Copy")}</button>`
+      : "";
+    const note = it.note ? `<span class="contact-note">${escapeHtml(it.note)}</span>` : "";
+    return `<li><span class="contact-label">${escapeHtml(it.label)}</span> ${main}${copy}${note}</li>`;
+  })
+  .join("\n")}
+</ul>
+</section>`,
+    )
+    .join("\n");
+  return layout({
+    title: "Contact",
+    current: "/contact/",
+    back: "/",
+    description: "Contact Yayo — email, Signal, IRC, XMPP and the rest.",
+    body: `<h1>Contact</h1>
+${fleuron()}
+<p class="quiet">${escapeHtml(c.no_social)}</p>
+${groups}
+<section class="contact-group">
+<h2>Identity</h2>
+<ul class="contact-list">
+<li><span class="contact-label">ORCID</span> <a href="${escapeHtml(c.identity.orcid_href)}">${escapeHtml(c.identity.orcid)}</a> <button class="copy-btn" type="button" data-copy="${escapeHtml(c.identity.orcid)}">Copy</button></li>
+<li><span class="contact-label">PGP fingerprint</span> <code>${escapeHtml(c.identity.pgp_fingerprint)}</code> <button class="copy-btn" type="button" data-copy="${escapeHtml(c.identity.pgp_fingerprint)}">Copy</button></li>
+</ul>
+<details class="pgp-key">
+<summary>My PGP key</summary>
+<pre><code>${escapeHtml(c.identity.pgp_key)}</code></pre>
+</details>
+</section>`,
+  });
+}
+
+function notFoundPage() {
+  return layout({
+    title: "Not found",
+    current: "/blog/",
+    back: "/",
+    description: "This page does not exist in Yayo's Mind.",
+    body: `<h1>Not found</h1>
+${fleuron()}
+<p><a href="/">Back to the beginning</a> &middot; <a href="/blog/">Contents</a></p>`,
+  });
+}
+
+
+function write(rel, html) {
+  const out = path.join(DIST, rel);
+
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, html);
+}
+
+function copyStatic() {
+  const src = path.join(ROOT, "static");
+  const copyDir = (from, to) => {
+    fs.mkdirSync(to, { recursive: true });
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+      const a = path.join(from, entry.name);
+      const b = path.join(to, entry.name);
+      if (entry.isDirectory()) copyDir(a, b);
+      else fs.copyFileSync(a, b);
+    }
+  };
+  copyDir(src, DIST);
+  const fav = path.join(src, "favicon");
+  for (const entry of fs.readdirSync(fav, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    fs.copyFileSync(path.join(fav, entry.name), path.join(DIST, entry.name));
+  }
+  fs.writeFileSync(path.join(DIST, ".nojekyll"), "");
+}
+
+function feedXml(posts) {
+  const items = [...posts]
+    .reverse()
+    .map(
+      (p) => `  <item>
+    <title>${escapeHtml(p.title)}</title>
+    <link>${SITE_URL}/blog/${p.slug}/</link>
+    <guid>${SITE_URL}/blog/${p.slug}/</guid>
+    <pubDate>${new Date(p.date + "T12:00:00Z").toUTCString()}</pubDate>
+  </item>`,
+    )
+    .join("\n");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+<channel>
+  <title>Yayo's Mind</title>
+  <link>${SITE_URL}/</link>
+  <description>Longer articles about Linux, programming, science and the life around them.</description>
+${items}
+</channel>
+</rss>
+`;
+}
+
+function sitemapXml(urls) {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((u) => `  <url><loc>${SITE_URL}${u}</loc></url>`).join("\n")}
+</urlset>
+`;
+}
+
+function main() {
+  const posts = loadArticles();
+  fs.rmSync(DIST, { recursive: true, force: true });
+  fs.mkdirSync(DIST, { recursive: true });
+
+  const urls = ["/", "/about/", "/blog/", "/publications/", "/donate/", "/contact/"];
+
+  write("index.html", landingPage());
+  write("about/index.html", aboutPage());
+  write("blog/index.html", blogListPage(posts));
+  write("publications/index.html", publicationsPage());
+  write("donate/index.html", donatePage());
+  write("contact/index.html", contactPage());
+  write("404.html", notFoundPage());
+
+  posts.forEach((p, i) => {
+    write(`blog/${p.slug}/index.html`, chapterPage(p, posts[i - 1], posts[i + 1]));
+    urls.push(`/blog/${p.slug}/`);
+    write(
+      `${p.slug}/index.html`,
+      `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(p.title)} · Yayo's Mind</title>
+<link rel="canonical" href="${SITE_URL}/blog/${p.slug}/">
+<meta http-equiv="refresh" content="0; url=/blog/${p.slug}/">
+</head>
+<body>
+<p>This chapter moved to <a href="/blog/${p.slug}/">/blog/${p.slug}/</a>.</p>
+</body>
+</html>
+`,
+    );
+  });
+
+  const byTag = new Map();
+  for (const p of posts) {
+    for (const t of p.tags) {
+      if (!byTag.has(t)) byTag.set(t, []);
+      byTag.get(t).push(p);
+    }
+  }
+  for (const [tag, list] of [...byTag.entries()].sort()) {
+    const url = `/tags/${slugify(tag)}/`;
+    write(`tags/${slugify(tag)}/index.html`, tagPage(tag, list));
+    urls.push(url);
+  }
+
+  write("feed.xml", feedXml(posts));
+  write("sitemap.xml", sitemapXml(urls));
+  fs.writeFileSync(path.join(DIST, ".nojekyll"), "");
+
+  copyStatic();
+
+  console.log(`built ${posts.length} chapters, ${byTag.size} tags, ${urls.length} pages -> dist/`);
+}
+
+main();

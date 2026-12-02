@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing Arch Linux while meditating · Yayo's Mind</title>
+<meta name="description" content="Installing Arch Linux while meditating · Yayo's Mind.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="sheet">
+<p class="go-back-wrap"><a class="go-back" href="/blog/">&lt; Go back</a></p>
+<main>
+<article class="chapter">
+<p class="page-label">VII</p>
+<p class="chapter-date"><time datetime="2024-11-25">November 25, 2024</time></p>
+<h1>Installing Arch Linux while meditating</h1>
+<p class="chapter-tags"><a class="tag" href="/tags/self-love/">self-love</a> <a class="tag" href="/tags/linux/">linux</a> <a class="tag" href="/tags/arch-linux/">arch linux</a> <a class="tag" href="/tags/gnu-linux/">gnu/linux</a></p>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<div class="prose">
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#intro">Intro</a></li>
+<li><a href="#init-stuff">Init Stuff</a></li>
+<li><a href="#disks">Disks</a></li>
+<li><a href="#init-system">Init System</a></li>
+<li><a href="#core-packages">Core Packages</a></li>
+<li><a href="#main-packages">Main Packages</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+</ol>
+<h2 id="note-this-quot-tutorial-quot-because-is-not-lol-needs-some-adjustments-since-some-of-the-tools-i-used-are-not-working-anymore-after-installation-for-new-arch-linux-builds-i-will-fix-them-soon">NOTE: This &quot;tutorial&quot; (because is not lol) needs some adjustments since some of the tools I used are not working anymore (after installation) for new Arch Linux builds. I will fix them soon!</h2>
+<h3 id="intro">Intro</h3>
+<p>This is also a personal article I&#39;m writing aside installing <a href="https://archlinux.org/">Arch Linux</a> (Note, this article is not intended as a tutorial form, but it may help you if you want to install Arch linux as well). In this case, I&#39;m running a QEMU virtual machine with the Arch Linux ISO file pre-configured in order to install it from scratch. I&#39;ll not use the archinstall script or any other script that allows me to automatize this process. </p>
+<p>Also I said about smth related to meditation and that&#39;s true. Recently I&#39;ve been changing my thoughts in accordance to my deep purpose/eternity path and now it&#39;s time to be strong and disciplined. My main <a href="https://its-yayo.github.io">layout page</a> has a powerful quote about this. In this case, I&#39;m discovering on 2 things: The influence on special and emotional things (materia) and it&#39;s structural particle&#39;s modifications. I believe this is real. Also I&#39;m discovering on how these things are natually with you by simply using the logic on &quot;recharging&quot; them like as in a watch or a phone, denying all useless emotions and dopamine shots of getting something new (like a new iPhone or idk, clothes). Anyway, I&#39;m replacing my previous thoughts with these ones now. Also I&#39;m accepting my previous thoughts now derived from some habits I grounded very deeply, but I&#39;m not fighting with them anymore. </p>
+<p>Let&#39;s get started. </p>
+<h3 id="init-stuff">Init stuff</h3>
+<p>When you download the Arch iso, it does not come with a GUI installer as in Ubuntu or Manjaro so, it is not recommended for first-time linux users. I&#39;ll breakdown why I&#39;m following the steps I&#39;m writing not only to describe why it is important to follow these steps but also to record myself a mental tape of this. For starters, I need to change the keyboard config. In my case, it is spanish.</p>
+<pre><code class="hljs"><span class="hljs-comment"># loadkeys es</span>
+</code></pre>
+<p>I also need to check if my system is connected to internet (which in most cases, it doesn&#39;t)</p>
+<pre><code class="hljs"><span class="hljs-comment"># ping -c 1 its-yayo.github.io</span>
+</code></pre>
+<p>If you got this message &quot;1 packets transmitted, 1 received, 0% packet loss&quot;; it means you are connected to internet. If not, you must use the iwctl command. In my case, I&#39;m connected so I&#39;ll go to the next step but here&#39;s the official <a href="https://wiki.archlinux.org/title/Iwd">wiki</a> if you need some sort of help</p>
+<p>Now it&#39;s time to configure the locales. In my case I&#39;m in a GMT-6 time zone.</p>
+<pre><code class="hljs"># timedatectl <span class="hljs-keyword">set</span><span class="hljs-operator">-</span>ntp <span class="hljs-literal">true</span>
+# timedatectl <span class="hljs-keyword">set</span><span class="hljs-operator">-</span>timezone &quot;America/Mexico_City&quot;
+# timedatectl status
+</code></pre>
+<p>(Note, at this time I figured out that if you list the timezones available with the grep command, most of them they are not actual timezones supported by timedatectl, so u have to chech out if ur universal time zone is either MST or UTC). </p>
+<h3 id="disks">Disks</h3>
+<p>Let&#39;s begin with disk partitions. I assigned 25gb to my local VM so in this case using UEFI mode, so in this case, I need 600 MB for the EFI partition (basically, the boot partition) and the rest for the root (/). </p>
+<p>Using this command will allow me to check which disks are located. In my case, I need to check if the <code>/dev/vda</code> disk is on.</p>
+<pre><code class="hljs"><span class="hljs-comment"># lsblk</span>
+NAME  mMAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+loop0    7:0    0  810M  1 loop /run/archiso/airootfs
+vda    254:0    0   25G  0 disk 
+</code></pre>
+<p>Yeaaa it is. Not it&#39;s time to use cfdisk to start configuring it. I&#39;ll use GPT since I&#39;m using UEFI. cfdisk will launch a &quot;GUI&quot; which you can create, write, resize or dump partitions. In my case, as I said before, I need 600 MB for the EFI system and the rest for the root (remember that Linux uses the ext4 format). My disks are now named <code>/dev/vda1</code> for the EFI system and <code>/dev/vda2</code> for the root</p>
+<p>I have to format as well both partitions. For the EFI partition, i need to use FAT32 format</p>
+<pre><code class="hljs"><span class="hljs-comment"># mkfs.fat -F32 /dev/vda1</span>
+<span class="hljs-comment"># mkts.ext4 /dev/vda2</span>
+</code></pre>
+<p>I have to mount them as well in the <code>/mnt</code> directory</p>
+<pre><code class="hljs"><span class="hljs-comment"># mkdir -p /mnt/boot/efi</span>
+<span class="hljs-comment"># mount /dev/vda1 /mnt/boot/efi</span>
+<span class="hljs-comment"># mount /dev/vda2 /mnt</span>
+</code></pre>
+<h3 id="init-system">Init System</h3>
+<p>Partitions are done, so let&#39;s start with the critical files and yea, the linux kernel. Let&#39;s wait until the process finishes. I&#39;m using pacstrap as a tool to retrieve system packages. (This was a long wait since I don&#39;t have a good download and upload speed so I took the time to meditate on what I said at the beginning of this post and why it is real, that sometimes solitude is good when discovering things, swimming against the tide is tough but trascendental.)</p>
+<pre><code class="hljs"><span class="hljs-comment"># pacstrap -K /mnt base linux linux-firmware </span>
+</code></pre>
+<p>Once it finished, I need to order my boot partitions in order before initiating my system. genfstab will help me with this stuff</p>
+<pre><code class="hljs"><span class="hljs-comment"># genfstab -U /mnt &gt;&gt; /mnt/etc/fstab</span>
+</code></pre>
+<p>With both partitions set on, it&#39;s now to change my Arch prompt. </p>
+<h3 id="core-packages">Core Packages</h3>
+<p>At this time, I went to sleep to rest my mind to keep growing so now I&#39;m back. (I took a moment to still realize that my sub-conscious mind just normalized such habits that nowadays I reject, so yea, it is a laborious process but real.)</p>
+<p>By using the command <code>arch-chroot /mnt</code> the prompt will be changed since I&#39;m already working with my Arch system, not the init installer. </p>
+<p>As for default, I need the following:</p>
+<ul>
+<li>Set the local time (for my Arch core system)</li>
+<li>Set my Arch hostname and password</li>
+<li>Install grub</li>
+</ul>
+<p>Alright, so let&#39;s begin. The <code>ln</code> command will allow me to create a reference (or a link) between the zoneinfo and the localtime</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">ln</span> -sf /usr/share/zoneinfo/America/Mexico_City /etc/localtime
+</code></pre>
+<p>Also I need to synchronize the hardware clock.</p>
+<pre><code class="hljs language-bash">$ hwclock --systohc
+</code></pre>
+<p>Now I need to configure the local language of the Arch core system. I&#39;ll use english and spanish so I need to uncomment the locales <code>en_US.UTF-8 UTF-8</code> and <code>es_MX.UTF-8 UTF-8</code> located in <code>/etc/locale.gen</code>. If it is ur first time using nano, you just can save the file with ctrl+O and quit with ctrl+X</p>
+<pre><code class="hljs language-bash">$ pacman -S nano
+$ nano /etc/locale.gen
+$ locale-gen
+</code></pre>
+<p>Now they are ganerated, I just need to choose which one I&#39;ll use. In my case, spanish is my native language but I&#39;ll keep it in english. </p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">echo</span> LANG=en_US.UTF-8 &gt; /etc/locale.conf
+</code></pre>
+<p>Now, let&#39;s set up the hostname and password (as for root and user), as well as personal users and more configs. This is quite simple. It is not recommended to assign root privilages to the regular user, but in this case, I&#39;m learning and I&#39;m in my home-made env. </p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;yayo-arch&quot;</span> &gt; /etc/hostname
+$ <span class="hljs-built_in">cat</span> /etc/hostname
+$ passwd
+$ useradd -m -G wheel -s /bin/bash yayo
+$ passwd yayo
+$ pacman -S <span class="hljs-built_in">sudo</span>
+$ nano visudo
+</code></pre>
+<p>I need to uncomment these lines to the visudo file, in order to assign privilages .</p>
+<pre><code class="hljs"><span class="hljs-operator">%</span>wheel <span class="hljs-keyword">ALL</span><span class="hljs-operator">=</span>(<span class="hljs-keyword">ALL</span>:<span class="hljs-keyword">ALL</span>) <span class="hljs-keyword">ALL</span>
+</code></pre>
+<p>Before continuing, I had to setup the basic config in <code>/etc/hosts</code> by adding these lines </p>
+<pre><code class="hljs">127.0.0.1 localhost
+::1 localhost
+127.0.1.1 yayo-arch.localdomain yayo-arch
+</code></pre>
+<p>Let&#39;s now begin with grub. This is basically the bootloader for Arch so everytime I want to power on my system, grub will allow me to init my system (or troubleshoot it if something is wrong). </p>
+<pre><code class="hljs language-bash">$ pacman -S grub efibootmgr dosfstools os-prober mtools
+</code></pre>
+<p>Once it finishes, I need to mount grub in the <code>/dev/vda1</code> disk, with previusly I set up up as my EFI system located in <code>/mnt/boot/efi</code>. (Note, in this step I had so many errors since the --target flag was not recognizing the x86_64 parameter, so I had to troubleshoot it by reinstalling the packages. Basically the other error also was that <code>/etc/fstab</code> was not showing the EFI partition so I had to start all over again on mounting it. To solve it, I re-created the <code>/mnt/boot/efi</code> in chroot and I mounted it as well. I added the config setup in <code>/etc/fstab</code>  for <code>/dev/vda1</code>, adding these parameters: <code>UUID:&lt;uuid&gt; /mnt/boot/efi vfat umask=0077 0 2</code> where UUID is the partition identifier, <code>/mnt/boot/efi</code> is the boot partition, <code>vfat</code> is the format (FAT32), <code>umask=0077 0 2</code> is used for file permissions and options  </p>
+<pre><code class="hljs language-bash">$ mount -a
+$ <span class="hljs-built_in">cat</span> /etc/fstab
+</code></pre>
+<p>These errors are helping me to grow and to get a full understanding of linux :) ).</p>
+<pre><code class="hljs language-bash">$ grub-install --target=x86_64-efi --efi-directory=/mnt/boot/efi --bootloader-id=GRUB 
+$ <span class="hljs-built_in">mkdir</span> -p /boot/grub
+$ grub-mkconfig -o /boot/grub/grub.cfg
+$ <span class="hljs-built_in">exit</span>
+</code></pre>
+<p>While doing this, noticed that my VM doesn&#39;t support x86_64 and efibootmgr was giving me config errors, so I had to start all over again lol, it&#39;s good so I have more time to reflect about these new thoughts and energy I&#39;m building.</p>
+<p>Now I&#39;m back, let&#39;s continue. It&#39;s time to exit the chroot env and reboot</p>
+<pre><code class="hljs"><span class="hljs-comment"># umount -R /mnt</span>
+<span class="hljs-comment"># reboot now</span>
+</code></pre>
+<p>When I had to eat smth to take a break, ChatGPT gave me this quote: &quot;Thoughts in themselves don&#39;t have power unless you give them power. They are like random clouds but they should not direct your actions or ur proper energy. When a thought comes up, it doesn&#39;t mean it has power over you&quot;. I used to talk about every thought it comes from my mind but from now, I&#39;ll just accept them as they are and 
+<strong>I&#39;ll refocus myself and my mind on what I&#39;m building now and forever. There&#39;s no need to pay attention to those thoughts peacefully anymore.</strong> </p>
+<h3 id="main-packages">Main Packages</h3>
+<p>Alright, now I have a fully-installed Arch Linux, but it is quite empty, I have to install some proper useful packages. Here&#39;s a basic summary</p>
+<ul>
+<li>System locales</li>
+<li>Network config</li>
+<li>Main packages (desktop env, git, paru...)</li>
+</ul>
+<p>While I was doing this, I noticed that, well, my main core Arch was not installed so in this case, I checked my available interfaces. </p>
+<pre><code class="hljs language-bash">$ ip addr
+</code></pre>
+<p>My VM is using NAT since my host (my beauty lap with Debian) doesn&#39;t have ethernet ports and I had not support for bridged interfaces because of my limited resources. (I tried everything, creating a new interface with <code>ip link add</code> didn&#39;t work) 
+My interface in the VM is <code>enp1s0</code> but the state is down (Check out the line that says <code>STATE DOWN</code> or <code>STATE UP</code>) and i had not any IP assigned to it and since I&#39;m using NAT,
+I need to setup my IP manually, alongside the gateway. And also, I have to edit the <code>/etc/resolv.conf</code> file to add the Google&#39;s DNS in order to test my manual config.</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">sudo</span> ip <span class="hljs-built_in">link</span> <span class="hljs-built_in">set</span> enp1s0 up
+$ <span class="hljs-built_in">sudo</span> ip addr add 192.168.122.100/24 dev enp1s0
+$ <span class="hljs-built_in">sudo</span> ip route add default via 192.168.122.1
+</code></pre>
+<p>(Note, everytime I boot the system I need to repeat this process since I&#39;m assiigning the IPs manually and not by a default DHCP. Maybe later I&#39;ll set them on) </p>
+<p>Now that I have internet and I tested it out by pinging Google&#39;s servers, now I can install some fresh packages.</p>
+<p>Let&#39;s install a graphical environment. I use gnome so I&#39;ll install it, as well as the Gnome Display Manager (gdm) for user&#39;s logins and sessions. (It took some time to install it so I paused a minute to keep meditating)</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">sudo</span> pacman -S gnome gnome-extras gdm
+$ <span class="hljs-built_in">sudo</span> systemctl <span class="hljs-built_in">enable</span> --now gdm
+$ reboot
+</code></pre>
+<h3 id="conclusion">Conclusion</h3>
+<figure><img loading="lazy" decoding="async" src="/images/arch.png" alt="Arch"><figcaption>Arch</figcaption></figure>
+<p>Now&#39;s done!. I mean, after this I&#39;ll keep reflecting but from now I&#39;ve done it. I also installed htop and firefox. Like I said before, everytime I boot, I need to assign again the configs and the IP address into the network interface but that&#39;s a post-installation process. Keyboard config is also laggy but I&#39;ll check it out later. </p>
+<p>I just remember myself my first time in Linux using Ubuntu 20.04 in a Windows 10/11 host, but not anymore since I use the mighty Debiannnnn. I think that Linux is now part of my purpose/eternity path because it is helping me to achieve great things and yea, as well as to be different. </p>
+<p>Soon I&#39;ll post an article about the Linux filesystem and how it works!. Thank you for reading, I hope you have a great day ♡. </p>
+<p>(Unexpected note, I just deleted by accident my VM I just did haha, anyways, I&#39;ll do it again, again. Let&#39;s gooooo)</p>
+
+</div>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<nav class="chapter-nav" aria-label="Other chapters">
+<a class="chapter-nav-link" href="/blog/my-perspective-about-love/"><span class="chapter-nav-dir">&larr; Previous</span><span class="chapter-nav-title">My Perspective about Love</span></a>
+<a class="chapter-nav-link chapter-nav-next" href="/blog/it-is-just-a-thought/"><span class="chapter-nav-dir">Next &rarr;</span><span class="chapter-nav-title">It's just a thought</span></a>
+</nav>
+</article>
+</main>
+<footer class="colophon">
+<p>&copy; 2026 Yayo</p>
+</footer>
+</div>
+<script src="/site.js" defer></script>
+</body>
+</html>

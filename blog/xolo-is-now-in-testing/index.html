@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xolo is now in testing · Yayo's Mind</title>
+<meta name="description" content="Xolo is now in testing · Yayo's Mind.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="sheet">
+<p class="go-back-wrap"><a class="go-back" href="/blog/">&lt; Go back</a></p>
+<main>
+<article class="chapter">
+<p class="page-label">XI</p>
+<p class="chapter-date"><time datetime="2025-06-28">June 28, 2025</time></p>
+<h1>Xolo is now in testing</h1>
+<p class="chapter-tags"><a class="tag" href="/tags/linux/">linux</a> <a class="tag" href="/tags/security/">security</a></p>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<div class="prose">
+<p>I&#39;ve wanted to write this for a couple of weeks but now its the time. Right now its 8:40 pm and I&#39;m just
+reflecting with myself about some mental thoughts I&#39;ve been having lately. In the meantime, my team and I 
+already started with the development of Xolo so for starters, I made a couple of changes starting with the OS&#39;s flow and
+goal. Xolo Linux is a Debian-based distro focused on security, privacy and freedom built for daily use, whether you wanna use as an operating system
+that represents freedom to you or as a secure operating system for critical stuff. Some specific bullet points:</p>
+<ul>
+<li>Debian-based OS (testing channel)</li>
+<li>Hardened kernel with flags (6.12 LTS for beta releases)</li>
+<li>AppArmor and strong ufw rules</li>
+<li>Some other great features coming out!...</li>
+</ul>
+<p>Also, as a beta release, we are planning to develop a self-hosted model trained with Ollama locally. In other words, its like
+a self-hosted copilot but only using your CPU (or NPU if u have one). You will be able to opt-in or opt-out at any moment.</p>
+<p>Xolo Linux will be a great distro, I already defined some flags with live-build at the moment of this article (Jun 28th). I did a <code>build.sh</code> bash script with the following structure (everything was built on an existing Debian Testing VM):</p>
+<ul>
+<li>I update the current system with new packages</li>
+<li><code>set -e</code> is going to set my shell as &quot;no-exec mode&quot;, it just reads the stdin inside the file in order to read the syntaxis of the following instructions</li>
+<li>I clean the previous build with <code>rm -rf chroot/ cache/</code> and <code>lb clean --purge</code></li>
+<li>I set the live-build parameters</li>
+<li><code>lb build</code> sets everything to go</li>
+</ul>
+<p>Also I&#39;m adding hooks to automatize packages. Since Xolo Linux will be released with 2 formats (Xolo Day for end-users and Xolo Labs for scientists), its important to include all the 
+necessary packages for both versions. Some of the folders as /etc, /usr, /sbin... in the bash script are built automatically by live-bulid</p>
+<p>And finally, I&#39;m gonna use (for now) the official installer that Debian (and Kali) use. d-i uses some preseeds that are going to allow me to harden some of the things that Debian doesn&#39;t do. I&#39;m also
+auto-enabling an automatic LVM-encrypted setup and some strong ufw rules. I might block Google, why now? lol. That&#39;s it for now. Branding and the packaging&#39;s freezing process
+are still on the run. </p>
+<p>I wanted to write this a little bit earlier but I didn&#39;t. Tbh, these last 3 weeks were pretty tough for me, not only physically but mentally, just had a long semester. Fortunately, I&#39;m very strong and my sentimental things are along with me everytime (I discovered some quantum 
+theories about them!, just noting them, they are not touchable. Just need to calm that somantic memory and irreal thoughts). Just felt that some close friends and people that I love just went away from me, y&#39;know? I mean I can&#39;t do anything about that, but I can with my reaction. I love working by myself and having some peace. I&#39;ll keep meditating and working</p>
+<p>I&#39;ll keep y&#39;all updated. Peace coding :))</p>
+
+</div>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<nav class="chapter-nav" aria-label="Other chapters">
+<a class="chapter-nav-link" href="/blog/an-update-of-the-distro/"><span class="chapter-nav-dir">&larr; Previous</span><span class="chapter-nav-title">An update of the distro</span></a>
+<a class="chapter-nav-link chapter-nav-next" href="/blog/a-quick-but-quantum-note/"><span class="chapter-nav-dir">Next &rarr;</span><span class="chapter-nav-title">A quick but quantum note</span></a>
+</nav>
+</article>
+</main>
+<footer class="colophon">
+<p>&copy; 2026 Yayo</p>
+</footer>
+</div>
+<script src="/site.js" defer></script>
+</body>
+</html>

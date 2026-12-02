@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Fizzbuzz Challenge in JavaScript · Yayo's Mind</title>
+<meta name="description" content="The Fizzbuzz Challenge in JavaScript · Yayo's Mind.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="sheet">
+<p class="go-back-wrap"><a class="go-back" href="/blog/">&lt; Go back</a></p>
+<main>
+<article class="chapter">
+<p class="page-label">II</p>
+<p class="chapter-date"><time datetime="2023-02-14">February 14, 2023</time></p>
+<h1>The Fizzbuzz Challenge in JavaScript</h1>
+<p class="chapter-tags"><a class="tag" href="/tags/javascript/">JavaScript</a> <a class="tag" href="/tags/node/">Node</a></p>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<div class="prose">
+<p>When we talk about a problem that&#39;s very common in an interview, we assume we already know how 
+to code and solve it. We can discuss some of the most popular problems, like the fibonacci algorithm, plenty of sorting algorithms, etc. and that&#39;s a true thing. </p>
+<p>We surely don&#39;t know how many problems are but, I&#39;ll explain u (by my words) one problem very popular (and often is memed by the community) that&#39;s in the 98% of the times, it&#39;ll be a question you need to solve by hand in less than 5 min (well, that&#39;s the most accurate number tho). This problem&#39;s called: The FizzBuzz. </p>
+<p>This article will be relately short, but I&#39;ll explain the problem and how to solve it in JavaScript. I&#39;ll start saying that this problem is very simple, but it&#39;s a good way to test your logic and your ability to code it in the less time possible. </p>
+<p>I&#39;ll not use any GUI tools to explain the algorithm, since it&#39;s very easy. The thing is that there&#39;s lots of ways to solve this problem and each programmer has his own way to solve it according to his logic, so there&#39;s no &quot;the best way&quot; to solve it or, a unique rule to follow and if u don&#39;t follow it, u are disordering the time-space continuum and the universe will collapse. lol</p>
+<p>Nah, just kidding (or not). Well, let&#39;s start. First of all, what is the FizzBuzz problem? This problem consists in a simple algorithm that prints the numbers from 1 to 100, but if the number is divisible by 3, it outputs &quot;Fizz&quot; instead of the number, if the number is divisible by 5, it outputs &quot;Buzz&quot; instead of the number and if the number is divisible by 3 and 5 (or 15), it outputs &quot;FizzBuzz&quot; instead of the number.</p>
+<p>Seems easy, right? Well, as I said, there&#39;s lots of ways to solve this problem, but I&#39;ll code it in some ways I thought of. Check this out: </p>
+<pre><code class="hljs language-js"><span class="hljs-comment">// By Yayo</span>
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">fizzbuzz</span> = (<span class="hljs-params">n</span>) =&gt; {
+    <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = <span class="hljs-number">1</span>; i &lt;= n; i++) {
+        <span class="hljs-keyword">if</span> (i % <span class="hljs-number">15</span> == <span class="hljs-number">0</span>) <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;FizzBuzz&#x27;</span>);
+        <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (i % <span class="hljs-number">3</span> == <span class="hljs-number">0</span>) <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;Fizz&#x27;</span>);
+        <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (i % <span class="hljs-number">5</span> == <span class="hljs-number">0</span>) <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;Buzz&#x27;</span>);
+        <span class="hljs-keyword">else</span> <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(i);
+    }
+}
+</code></pre>
+<p>If you already know JavaScript, you are just noticing I did an if sentence. To reduce lines, I didn&#39;t use curly brackets (yea, Python memories lol). But you can use them:</p>
+<pre><code class="hljs language-js"><span class="hljs-comment">// By Yayo</span>
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">fizzbuzz</span> = (<span class="hljs-params">n</span>) =&gt; {
+    <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = <span class="hljs-number">1</span>; i &lt;= n; i++) {
+        <span class="hljs-keyword">if</span> (i % <span class="hljs-number">15</span> == <span class="hljs-number">0</span>) {
+            <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;FizzBuzz&#x27;</span>);
+        } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (i % <span class="hljs-number">3</span> == <span class="hljs-number">0</span>) {
+            <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;Fizz&#x27;</span>);
+        } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (i % <span class="hljs-number">5</span> == <span class="hljs-number">0</span>) {
+            <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;Buzz&#x27;</span>);
+        } <span class="hljs-keyword">else</span> {
+            <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(i);
+        }
+    }
+}
+</code></pre>
+<p>Let&#39;s see what happens if we call this function with the number 100 (well yea, it&#39;s 1 to 100). </p>
+<pre><code class="hljs">$ node some_code.js
+1
+2
+Fizz
+4
+Buzz
+Fizz
+7
+8
+Fizz
+Buzz
+11
+Fizz
+13
+14
+FizzBuzz
+16
+17
+Fizz
+19
+Buzz
+Fizz
+22
+23
+Fizz
+Buzz
+26
+Fizz
+28
+29
+FizzBuzz
+31
+32
+Fizz
+34
+Buzz
+Fizz
+37
+38
+Fizz
+Buzz
+41
+Fizz
+43
+44
+FizzBuzz
+46
+47
+Fizz
+49
+Buzz
+Fizz
+52
+53
+Fizz
+Buzz
+56
+Fizz
+58
+59
+FizzBuzz
+61
+62
+Fizz
+64
+Buzz
+Fizz
+67
+68
+Fizz
+Buzz
+71
+Fizz
+73
+74
+FizzBuzz
+76
+77
+Fizz
+79
+Buzz
+Fizz
+82
+83
+Fizz
+Buzz
+86
+Fizz
+88
+89
+FizzBuzz
+91
+92
+Fizz
+94
+Buzz
+Fizz
+97
+98
+Fizz
+Buzz
+$
+</code></pre>
+<p>Damn well, that&#39;s a lot of outputed lines. What we can do in this case? Let&#39;s try creating an array which all the output will be stored in it and then, we&#39;ll print the list. </p>
+<pre><code class="hljs language-js"><span class="hljs-comment">// By Yayo</span>
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">fizzbuzz</span> = (<span class="hljs-params">n</span>) =&gt; {
+    <span class="hljs-keyword">let</span> array = [];
+    
+    <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = <span class="hljs-number">1</span>; i &lt;= n; i++) {
+        <span class="hljs-keyword">if</span> (i % <span class="hljs-number">15</span> == <span class="hljs-number">0</span>) array.<span class="hljs-title function_">push</span>(<span class="hljs-string">&#x27;FizzBuzz&#x27;</span>);
+        <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (i % <span class="hljs-number">3</span> == <span class="hljs-number">0</span>) array.<span class="hljs-title function_">push</span>(<span class="hljs-string">&#x27;Fizz&#x27;</span>);
+        <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (i % <span class="hljs-number">5</span> == <span class="hljs-number">0</span>) array.<span class="hljs-title function_">push</span>(<span class="hljs-string">&#x27;Buzz&#x27;</span>);
+        <span class="hljs-keyword">else</span> array.<span class="hljs-title function_">push</span>(i);
+    }
+    <span class="hljs-keyword">return</span> array;
+}
+
+<span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-title function_">fizzbuzz</span>(<span class="hljs-number">100</span>));
+</code></pre>
+<p>Now, let&#39;s see what happens if we run this code. </p>
+<pre><code class="hljs">$ node some_code.js
+[
+  <span class="hljs-number">1</span>,      <span class="hljs-number">2</span>,      <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">4</span>,      <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">7</span>,      <span class="hljs-number">8</span>,      <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-number">11</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">13</span>,     <span class="hljs-number">14</span>,     <span class="hljs-string">&#x27;FizzBuzz&#x27;</span>, <span class="hljs-number">16</span>,     <span class="hljs-number">17</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">19</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">22</span>,     <span class="hljs-number">23</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-number">26</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">28</span>,     <span class="hljs-number">29</span>,     <span class="hljs-string">&#x27;FizzBuzz&#x27;</span>,
+  <span class="hljs-number">31</span>,     <span class="hljs-number">32</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">34</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">37</span>,     <span class="hljs-number">38</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-number">41</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">43</span>,     <span class="hljs-number">44</span>,     <span class="hljs-string">&#x27;FizzBuzz&#x27;</span>, <span class="hljs-number">46</span>,     <span class="hljs-number">47</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">49</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">52</span>,     <span class="hljs-number">53</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-number">56</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">58</span>,     <span class="hljs-number">59</span>,     <span class="hljs-string">&#x27;FizzBuzz&#x27;</span>,
+  <span class="hljs-number">61</span>,     <span class="hljs-number">62</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">64</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">67</span>,     <span class="hljs-number">68</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-number">71</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">73</span>,     <span class="hljs-number">74</span>,     <span class="hljs-string">&#x27;FizzBuzz&#x27;</span>, <span class="hljs-number">76</span>,     <span class="hljs-number">77</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">79</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">82</span>,     <span class="hljs-number">83</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-number">86</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">88</span>,     <span class="hljs-number">89</span>,     <span class="hljs-string">&#x27;FizzBuzz&#x27;</span>,
+  <span class="hljs-number">91</span>,     <span class="hljs-number">92</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-number">94</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>, <span class="hljs-string">&#x27;Fizz&#x27;</span>,
+  <span class="hljs-number">97</span>,     <span class="hljs-number">98</span>,     <span class="hljs-string">&#x27;Fizz&#x27;</span>,     <span class="hljs-string">&#x27;Buzz&#x27;</span>
+]
+$
+</code></pre>
+<p>Much better eh? This array shows every value I push into it, as you see. Also, it&#39;s more readable for a user to check all the code&#39;s output, because if output every value in a single new line, it would be a mess, but also for a user could be boring to check every value by scrolling the terminal. </p>
+<p>You need to scroll it anyways lol, but it&#39;s more readable, clearner and easier to check and evaluate the outuput. You might use the switch sentence also to create conditional statements. In this case, for the fizzbuzz challenge. </p>
+<pre><code class="hljs language-js"><span class="hljs-comment">// By Yayo</span>
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">fizzbuzz</span> = (<span class="hljs-params">n</span>) =&gt; {
+    <span class="hljs-keyword">let</span> array = [];
+    
+    <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = <span class="hljs-number">1</span>; i &lt;= n; i++) {
+        <span class="hljs-keyword">switch</span> (<span class="hljs-literal">true</span>) { 
+            <span class="hljs-keyword">case</span> i % <span class="hljs-number">15</span> === <span class="hljs-number">0</span>: array.<span class="hljs-title function_">push</span>(<span class="hljs-string">&#x27;FizzBuzz&#x27;</span>); <span class="hljs-keyword">break</span>;
+            <span class="hljs-keyword">case</span> i % <span class="hljs-number">3</span> === <span class="hljs-number">0</span>: array.<span class="hljs-title function_">push</span>(<span class="hljs-string">&#x27;Fizz&#x27;</span>); <span class="hljs-keyword">break</span>;
+            <span class="hljs-keyword">case</span> i % <span class="hljs-number">5</span> === <span class="hljs-number">0</span>: array.<span class="hljs-title function_">push</span>(<span class="hljs-string">&#x27;Buzz&#x27;</span>); <span class="hljs-keyword">break</span>;
+            <span class="hljs-attr">default</span>: array.<span class="hljs-title function_">push</span>(i);
+        }
+    }
+    <span class="hljs-keyword">return</span> array;
+}
+</code></pre>
+<p>The output is the same as the previous code I showed you. You can try it by yourself if you want!, also to see the difference between the switch sentence and the if sentence, but also to think about the best way to solve this problem for yourself. </p>
+<p>Now, I&#39;ma explain you some JS basics. To declare a function, you might use the function keyword, like this: </p>
+<pre><code class="hljs language-js"><span class="hljs-keyword">function</span> <span class="hljs-title function_">some_function</span>(<span class="hljs-params"></span>) {
+    <span class="hljs-comment">// Code here</span>
+}
+</code></pre>
+<p>Like in other languages, there&#39;s a key reserved word to declare a function, but in JS, you can also use the arrow function, like this: </p>
+<pre><code class="hljs language-js"><span class="hljs-keyword">const</span> <span class="hljs-title function_">some_function</span> = (<span class="hljs-params"></span>) =&gt; {
+    <span class="hljs-comment">// Code here</span>
+}
+</code></pre>
+<p>The arrow function is a new way to declare a function in JS, and it&#39;s more used than the function keyword. The <code>const</code> keyword is used to declare a constant. This constant is only read-only, so you can&#39;t change it&#39;s value. Also you can&#39;t redeclare it with another value, so because of this, the <code>const</code> form will only be read-only what&#39;s inside the function&#39;s code. </p>
+<p>If you want to declare a variable, you might use the <code>let</code> keyword. This variable can be changed, so you can redeclare it with another value. I used it to declared the <code>array</code> variable, because I wanted to change it&#39;s value (pushing new items), so I used the <code>let</code> keyword. </p>
+<p>If you wanna learn more about JS, I recommend you to check the <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript">MDN Web Docs</a> or the JavaScript <a href="https://devdocs.io/javascript/">documentation</a>. Thanks for reading this, and I hope you learned something new. :)</p>
+
+</div>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<nav class="chapter-nav" aria-label="Other chapters">
+<a class="chapter-nav-link" href="/blog/basic-doc-for-async-programming/"><span class="chapter-nav-dir">&larr; Previous</span><span class="chapter-nav-title">Basic Doc for Async Programming</span></a>
+<a class="chapter-nav-link chapter-nav-next" href="/blog/life-and-its-tricks/"><span class="chapter-nav-dir">Next &rarr;</span><span class="chapter-nav-title">Life and It's Tricks</span></a>
+</nav>
+</article>
+</main>
+<footer class="colophon">
+<p>&copy; 2026 Yayo</p>
+</footer>
+</div>
+<script src="/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+name: Deploy to Neocities
+
+# Builds the book on every push to master and publishes it to Neocities.
+# Needs one repository secret: NEOCITIES_API_TOKEN
+#   (from https://neocities.org/settings/elyayoveloz#api_key)
+#   Repo -> Settings -> Secrets and variables -> Actions -> New repository secret.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Deploy to Neocities
+        uses: bcomnes/deploy-to-neocities@v3
+        with:
+          api_key: ${{ secrets.NEOCITIES_API_TOKEN }}
+          cleanup: false
+          neocities_supporter: false
+          dist_dir: dist

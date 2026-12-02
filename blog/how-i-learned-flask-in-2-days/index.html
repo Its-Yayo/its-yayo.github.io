@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How I Learned Flask in 2 Days · Yayo's Mind</title>
+<meta name="description" content="How I Learned Flask in 2 Days · Yayo's Mind.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="sheet">
+<p class="go-back-wrap"><a class="go-back" href="/blog/">&lt; Go back</a></p>
+<main>
+<article class="chapter">
+<p class="page-label">IV</p>
+<p class="chapter-date"><time datetime="2023-10-01">October 1, 2023</time></p>
+<h1>How I Learned Flask in 2 Days</h1>
+<p class="chapter-tags"><a class="tag" href="/tags/python/">Python</a> <a class="tag" href="/tags/flask/">Flask</a> <a class="tag" href="/tags/backend/">Backend</a> <a class="tag" href="/tags/web-dev/">Web Dev</a></p>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<div class="prose">
+<p>Github Resource <a href="https://github.com/Its-Yayo/f-test">here</a></p>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#intro">Intro</a></li>
+<li><a href="#f-test">F-test</a></li>
+<li><a href="#apis">APIs</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+</ol>
+<hr>
+<h2 id="intro">Intro</h2>
+<p>I had to make a web app for a complete architecture project. This include 2 mobile apps made with Kotlin, a fully-functional dynamic web app and an RDS DB instance. My team&#39;s doing both mobile apps (Yea, I&#39;m not an Android dev lmao), so I focused on making this website. I&#39;ll say one of the members of my team helped me with the client-side code. (Yea, also the <code>XMLHttpRequest();</code> stuff). I was focused more in the server-side code, since I have more experience with it. </p>
+<p>I learnt Express.js, a backend framework to build minimal APIs for Node and JavaScript. I wasn&#39;t comfortable with it a lot (and not because my professor wasn&#39;t teach it well. In fact, he is one of the best programming teachers I&#39;ve ever had) because JavaScript is not a language I really love. It&#39;s good for basic stuff and for beginners but I&#39;ma say I&#39;d rather use Python or Rust (soooooon). Also, I find the fact that I cannot learn so quite a bit at the time I&#39;m surrounded with my fellow extroverts haha. I need some space to learn, to capture more knowledge to my fully-prepared brain. I discarted Express.js for this project for time reasons but also I needed to build something with passion and discipline. </p>
+<p>My professor suggested me Flask as a good option framework with Python. I didn&#39;t know how th I&#39;d implement Flask in the whole app. I started resourcing by myself in a week we call &quot;Semana Tec&quot;, which is like an week-off once we finish a period (A semester has 3 periods). </p>
+<p>Before starting this journey, I&#39;ll say that previously I had some knowledge about HTTP methods, status codes and basic APIs development since my experience with Express.js. But, as I said before, I didn&#39;t learne quite a bit so I checked it again by my own before starting out. </p>
+<p>Yea, that&#39;s when I proposed myself I can learn a whole framework within 2 days. For that, I needed to find a good idea for a project that may allow me to learn Flask. Then, I decided to make F-test.</p>
+<h2 id="f-test">F-test</h2>
+<p>Originally, F-test was a BMI calculator. A basic web app and super boring lmao. I improved it by setting up a new goal: A single app that sends, edits and deletes data from a single HTTP layout. Where is this data stored? Yea, good question. Remember I said something about an RDS DB instance? Yea, well... I used MariaDB as the DBMS since I had experience with MySQL back in the day. Also. I used SQL Server someday but I didn&#39;t like it at all lol. </p>
+<p>Anyways, for this project, I needed to make the design, the requirements .txt, etc. I realized that also I needed some dependencies.</p>
+<pre><code class="hljs">$ pip install flask werkzeug python-dotenv tenacity mariadb
+</code></pre>
+<p>I did all stuff a software developer would do (I&#39;m not referring to drink 8 cups of coffee). I set up my environment, my project distribution by folders, etc. I created my .env and .gitignore for my environment variables in Python. </p>
+<p>And I moved on. I needed to make the app functional first rather than deploying it useless but with a good look. I created a simple HTML format and I started to make tests. </p>
+<p>I have 3 labels: Name, Phone and Email (Yea, what you can expect from a basic register format), but the intersting thing is here: You also can access, edit and delete those labels in the app, not in the proper DB. Also you can add data!</p>
+<p>In the Frontend section I&#39;ll explain how I did it, but first I needed to build the APIs </p>
+<h2 id="apis">APIs</h2>
+<p>Flask is a modern backend framework to build minimal and scalable applications. If you are interested in more about this framework, you can click <a href="https://flask.palletsprojects.com/en/2.3.x/">here</a>. </p>
+<p>The whole app makes 5 apps: Deploy the <code>layout.html</code> file, show the data, adds data, deletes data and edits that data. For this stuff, I already know that at least, I&#39;ll need 4 APIs. But I guess, I&#39;m not done. </p>
+<p>Somehow I need to figure out how to send data into a DB (In this case, a MariaDB server cuz I like MariaDB lmao). I remember I learnt how to create and manage stored procedures. These are like a simple .sql code block that may allow us to insert, get, delete or show any data. What I wanted to do is all of that inside the view. Flask will allow me to create queries and stuff. </p>
+<p>Before showing any code, I&#39;ma say that F-test uses its HTML format to call the endpoints, then to be shown in the view. It&#39;s like the MVC model. Now, how I call an endpoint from the HTML using Flask? Welllllll, there&#39;s something called <a href="https://palletsprojects.com/p/jinja/">Jinja2</a>. To summarize it, Jinja2 is a template engine for Python that supports unicode characters. Also, Flask is compatible with Jinja2. So yea, I use it. </p>
+<p>I said before I needed to show some data in the page retrieved from the DB. Mhm, alright.</p>
+<pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> contacts
+</code></pre>
+<p>Easy peasy. Just I need to figure out how I will show this. Alright. But, waittttt, I need to create the Flask project with the dependencies I installed before!</p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+<span class="hljs-keyword">from</span> flask <span class="hljs-keyword">import</span> Flask
+<span class="hljs-keyword">import</span> os
+
+
+app = Flask(__name__)
+app.secret_key = os.getenv(<span class="hljs-string">&#x27;DB_SECRET_KEY&#x27;</span>)
+</code></pre>
+<p>Easy peasy again. Now I can show the data? No, wait. I need the DB connection.</p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+
+<span class="hljs-keyword">from</span> dotenv <span class="hljs-keyword">import</span> load_dotenv
+<span class="hljs-keyword">import</span> mariadb
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">import</span> sys
+
+load_dotenv()
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">connection</span>() -&gt; mariadb.Connection:
+    config = {
+        <span class="hljs-string">&#x27;host&#x27;</span>: os.getenv(<span class="hljs-string">&#x27;DB_HOST&#x27;</span>),
+        <span class="hljs-string">&#x27;port&#x27;</span>: <span class="hljs-built_in">int</span>(os.getenv(<span class="hljs-string">&#x27;DB_PORT&#x27;</span>)),
+        <span class="hljs-string">&#x27;user&#x27;</span>: os.getenv(<span class="hljs-string">&#x27;DB_USERNAME&#x27;</span>),
+        <span class="hljs-string">&#x27;password&#x27;</span>: os.getenv(<span class="hljs-string">&#x27;DB_PASSWORD&#x27;</span>),
+        <span class="hljs-string">&#x27;database&#x27;</span>: os.getenv(<span class="hljs-string">&#x27;DB_NAME&#x27;</span>)
+    }
+
+    <span class="hljs-keyword">try</span>:
+        conn = mariadb.connect(**config)
+        <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;Connected&quot;</span>)  <span class="hljs-comment"># Debug Message</span>
+        <span class="hljs-keyword">return</span> conn
+    <span class="hljs-keyword">except</span> mariadb.Error <span class="hljs-keyword">as</span> e:
+        <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Error Connecting: <span class="hljs-subst">{e}</span>&quot;</span>)
+        sys.exit(<span class="hljs-number">1</span>)
+</code></pre>
+<p>Alrighty then. Now may I? Sure, let&#39;s do it.</p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+
+<span class="hljs-meta">@app.route(<span class="hljs-params"><span class="hljs-string">&quot;/&quot;</span></span>)</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">root</span>() -&gt; <span class="hljs-built_in">str</span>:
+    conn = connection()
+    cur = conn.cursor()
+    cur.execute(<span class="hljs-string">&quot;SELECT * FROM contacts&quot;</span>)
+    data = cur.fetchall()
+
+    <span class="hljs-keyword">return</span> render_template(<span class="hljs-string">&#x27;index.html&#x27;</span>, contacts=data)
+</code></pre>
+<p>As u noticed before, I&#39;m using decorators to stablish the endpoint route and the HTTP method. In this case, it&#39;s GET but it&#39;s not necessary to type it in the root endpoint. (The root endpoint in this case will be the first layout HTML that&#39;ll be shown the first time I deploy a page (locally or remotely)). </p>
+<p>Note that also I&#39;m using enviroment variables for the connection requirements, as well as the secret key (without it, the page raises an exception lmao). </p>
+<p>But here&#39;s the major question: How I call this endpoint with HTML to be shown then into the page? Mm alright. </p>
+<pre><code class="hljs language-html"><span class="hljs-tag">&lt;<span class="hljs-name">div</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;col-md-7&quot;</span>&gt;</span>
+        <span class="hljs-tag">&lt;<span class="hljs-name">table</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;table table-bordered table-borderless table-active bg-white table-responsive-sm&quot;</span>&gt;</span>
+            <span class="hljs-tag">&lt;<span class="hljs-name">thead</span>&gt;</span>
+                <span class="hljs-tag">&lt;<span class="hljs-name">tr</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>FullName<span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>Phone<span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>Email<span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>Operation<span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                <span class="hljs-tag">&lt;/<span class="hljs-name">tr</span>&gt;</span>
+            <span class="hljs-tag">&lt;/<span class="hljs-name">thead</span>&gt;</span>
+            <span class="hljs-tag">&lt;<span class="hljs-name">tbody</span>&gt;</span> {% raw %}
+            {% for contact in contacts %}
+                <span class="hljs-tag">&lt;<span class="hljs-name">tr</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>{{ contact.1}}<span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>{{ contact.2}}<span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>{{ contact.3}}<span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                    <span class="hljs-tag">&lt;<span class="hljs-name">td</span>&gt;</span>
+                        <span class="hljs-tag">&lt;<span class="hljs-name">a</span> <span class="hljs-attr">href</span>=<span class="hljs-string">&#x27;/edit_contact/{{ contact.0 }}&#x27;</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;btn btn-secondary&quot;</span>&gt;</span>Edit<span class="hljs-tag">&lt;/<span class="hljs-name">a</span>&gt;</span>
+                        <span class="hljs-tag">&lt;<span class="hljs-name">a</span> <span class="hljs-attr">href</span>=<span class="hljs-string">&#x27;/delete_contact/{{ contact.0 }}&#x27;</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;btn btn-danger&quot;</span>&gt;</span>Delete<span class="hljs-tag">&lt;/<span class="hljs-name">a</span>&gt;</span>
+                    <span class="hljs-tag">&lt;/<span class="hljs-name">td</span>&gt;</span>
+                <span class="hljs-tag">&lt;/<span class="hljs-name">tr</span>&gt;</span>
+            {% endfor %} {% endraw %}
+            <span class="hljs-tag">&lt;/<span class="hljs-name">tbody</span>&gt;</span>
+        <span class="hljs-tag">&lt;/<span class="hljs-name">table</span>&gt;</span>
+    <span class="hljs-tag">&lt;/<span class="hljs-name">div</span>&gt;</span>
+</code></pre>
+<p>The main objective of this article is not about frontend and HTML. I&#39;m not a frontend dev (I mean, I know some HTML stuff about divs and formats) but honestly, I had a little help with this. It&#39;s quite easy to learn!</p>
+<p>With jinja2, I&#39;m using divs to make a table where I will allocate the data. Inside the table, I need a loop to iterate every contact just to be shown like {% raw %} {{ contact.1 }} {% endraw %}. The last HTML cell, notice I&#39;m already referencing 2 endpoints with a parameter (as well as a button class). </p>
+<p>Inside the UI, I need to store, edit and delete data. I&#39;ll not do that by queries using phpmyadmin dude, the client is not going to be happy with that lmao. Anyways, I need the endpoints to make all these stuff (&quot;/all_contact&quot;, &quot;/edit_contact/<parameter>&quot;, &quot;/delete_contact/<parameter>&quot; and &quot;/delete_contact/<parameter>&quot;). NOTE: You also can clone the repo resource to test it by yourself.  </p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+
+<span class="hljs-meta">@app.route(<span class="hljs-params"><span class="hljs-string">&quot;/add_contact&quot;</span>, methods=[<span class="hljs-string">&#x27;GET&#x27;</span>, <span class="hljs-string">&#x27;POST&#x27;</span>]</span>)</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">add_user</span>():
+    <span class="hljs-keyword">if</span> request.method == <span class="hljs-string">&#x27;POST&#x27;</span>:
+        fullname = request.form[<span class="hljs-string">&#x27;fullname&#x27;</span>]
+        phone = request.form[<span class="hljs-string">&#x27;phone&#x27;</span>]
+        email = request.form[<span class="hljs-string">&#x27;email&#x27;</span>]
+
+        <span class="hljs-keyword">try</span>:
+            conn = connection()
+            cur = conn.cursor()
+            cur.callproc(<span class="hljs-string">&#x27;insertContact&#x27;</span>, (fullname, phone, email))
+            conn.commit()
+            flash(<span class="hljs-string">&quot;User Added Successfully&quot;</span>)
+
+            <span class="hljs-keyword">return</span> redirect(url_for(<span class="hljs-string">&#x27;main.root&#x27;</span>))
+        <span class="hljs-keyword">except</span> mariadb.Error <span class="hljs-keyword">as</span> e:
+            <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Error executing SQL: <span class="hljs-subst">{e}</span>&quot;</span>)
+            <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;Error&quot;</span>
+        <span class="hljs-keyword">finally</span>:
+            <span class="hljs-keyword">if</span> conn:
+                conn.close()
+</code></pre>
+<p>What th did I just code? Lemme explain it. I&#39;m using the GET method to retrieve the contacts from the DB, but why I&#39;m executing the try statement only if the POST method is true? Well, since we are sending data into the DB. (Yea, adding contacts means I&#39;ll store it once I deploy it in the page). I&#39;m making a connection with the function I did before. With that connection, I&#39;m making a cursor which will allow me to execute queries, stored procedures, etc. In this case, I wanna insert contacts into the DB, with an stored procedure with 3 args to avoid SQL Injections. Once I call the procedure, I commited it (exexute it), then to redirect to the main layout HTML frame. If the procedure cannot be executed, the function raises an exception. </p>
+<p>If you know some python, you can notice that in the end I&#39;m using a finally statement. This code block will be executed independently of the exception raised before (if it was raised obviously). This means this code will be run anyway. IN this case, I&#39;m using it to close the DB&#39;s connection. </p>
+<p>Now that u know I did this, we can code the rest of the APIs. I need to delete and edit data inside the layout HTML page too! Well, remember this?</p>
+<pre><code class="hljs language-html">{% raw %}<span class="hljs-tag">&lt;<span class="hljs-name">a</span> <span class="hljs-attr">href</span>=<span class="hljs-string">&#x27;/edit_contact/{{ contact.0 }}&#x27;</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;btn btn-secondary&quot;</span>&gt;</span>Edit<span class="hljs-tag">&lt;/<span class="hljs-name">a</span>&gt;</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">a</span> <span class="hljs-attr">href</span>=<span class="hljs-string">&#x27;/delete_contact/{{ contact.0 }}&#x27;</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;btn btn-danger&quot;</span>&gt;</span>Delete<span class="hljs-tag">&lt;/<span class="hljs-name">a</span>&gt;</span>{% endraw %}
+</code></pre>
+<p>Well, let&#39;s start with delete. For instance, there&#39;s an HTTP method called DELETE. However, I don&#39;t specifically to detail the DELETE method with Flask, the framework is doing that for you. But this doesn&#39;t mean you don&#39;t need to put it in the code if you are using another framework/language. For example, ExpressJS with JavaScript or sometimes Ruby on Rails with Ruby uses this typo to execute the method (unless you wanna get an 405 error lmao). If you wanna modify the code and try it by yourself, go ahead. </p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+
+<span class="hljs-meta">@app.route(<span class="hljs-params"><span class="hljs-string">&quot;/delete_contact/&lt;string:id&gt;&quot;</span></span>)</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">delete_contact</span>(<span class="hljs-params"><span class="hljs-built_in">id</span>: <span class="hljs-built_in">int</span></span>) -&gt; Response:
+    conn = connection()
+    cur = conn.cursor()
+    cur.execute(<span class="hljs-string">&#x27;DELETE FROM contacts WHERE idcontact = {0}&#x27;</span>.<span class="hljs-built_in">format</span>(<span class="hljs-built_in">id</span>))
+    conn.commit()
+    flash(<span class="hljs-string">&quot;User Removed Successfully&quot;</span>)
+
+    <span class="hljs-keyword">return</span> redirect(url_for(<span class="hljs-string">&#x27;main.root&#x27;</span>))
+</code></pre>
+<p>In this case, I&#39;m not using an stored procedure since it&#39;s a simple SQL query to delete data. However, you can modify it by implementing an stored procedure. (Remember, I&#39;m using MariaDB).</p>
+<p>Now, what about editing data? Well, that&#39;s curious because I firstly need to retrieve this data from the HTML format then to be edited. Well, for this, I need another endpoint to retrieve this data. Wait, did I just retrieved it twice? (One for the root endpoint, another one for editing it). Yea, because what I wanna to is to redirect to an another HTML format where I can edit it. If I implement the same ``ìndex.html``` format, I need to remove the table to then, insert a new format to edit the data. Totally unacceptable. </p>
+<pre><code class="hljs language-html"><span class="hljs-comment">&lt;!-- edit.html --&gt;</span>
+{% raw %}
+<span class="hljs-tag">&lt;<span class="hljs-name">div</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;col-md-5 offset-md-4&quot;</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">div</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;card card-body&quot;</span>&gt;</span>
+        <span class="hljs-tag">&lt;<span class="hljs-name">form</span> <span class="hljs-attr">action</span>=<span class="hljs-string">&quot;/update_contact/{{ contact.0 }}&quot;</span> <span class="hljs-attr">method</span>=<span class="hljs-string">&quot;post&quot;</span>&gt;</span>
+            <span class="hljs-tag">&lt;<span class="hljs-name">div</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;form-group&quot;</span>&gt;</span>
+                <span class="hljs-tag">&lt;<span class="hljs-name">input</span> <span class="hljs-attr">type</span>=<span class="hljs-string">&quot;text&quot;</span> <span class="hljs-attr">name</span>=<span class="hljs-string">&quot;fullname&quot;</span> <span class="hljs-attr">placeholder</span>=<span class="hljs-string">&quot;Full Name&quot;</span> <span class="hljs-attr">value</span>=<span class="hljs-string">&quot;{{ contact.1 }}&quot;</span>&gt;</span>
+            <span class="hljs-tag">&lt;/<span class="hljs-name">div</span>&gt;</span>
+
+            <span class="hljs-tag">&lt;<span class="hljs-name">div</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;form-group&quot;</span>&gt;</span>
+                <span class="hljs-tag">&lt;<span class="hljs-name">input</span> <span class="hljs-attr">type</span>=<span class="hljs-string">&quot;text&quot;</span> <span class="hljs-attr">name</span>=<span class="hljs-string">&quot;phone&quot;</span> <span class="hljs-attr">placeholder</span>=<span class="hljs-string">&quot;Phone&quot;</span> <span class="hljs-attr">value</span>=<span class="hljs-string">&quot;{{ contact.2 }}&quot;</span>&gt;</span>
+            <span class="hljs-tag">&lt;/<span class="hljs-name">div</span>&gt;</span>
+
+            <span class="hljs-tag">&lt;<span class="hljs-name">div</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;form-group&quot;</span>&gt;</span>
+                <span class="hljs-tag">&lt;<span class="hljs-name">input</span> <span class="hljs-attr">type</span>=<span class="hljs-string">&quot;text&quot;</span> <span class="hljs-attr">name</span>=<span class="hljs-string">&quot;email&quot;</span> <span class="hljs-attr">placeholder</span>=<span class="hljs-string">&quot;Email&quot;</span> <span class="hljs-attr">value</span>=<span class="hljs-string">&quot;{{ contact.3 }}&quot;</span>&gt;</span>
+            <span class="hljs-tag">&lt;/<span class="hljs-name">div</span>&gt;</span>
+
+            <span class="hljs-tag">&lt;<span class="hljs-name">div</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;form-group&quot;</span>&gt;</span>
+                <span class="hljs-tag">&lt;<span class="hljs-name">button</span> <span class="hljs-attr">type</span>=<span class="hljs-string">&quot;submit&quot;</span> <span class="hljs-attr">class</span>=<span class="hljs-string">&quot;btn btn-primary btn-success btn-block&quot;</span>&gt;</span>Submit<span class="hljs-tag">&lt;/<span class="hljs-name">button</span>&gt;</span>
+            <span class="hljs-tag">&lt;/<span class="hljs-name">div</span>&gt;</span>
+        <span class="hljs-tag">&lt;/<span class="hljs-name">form</span>&gt;</span>
+    <span class="hljs-tag">&lt;/<span class="hljs-name">div</span>&gt;</span>
+<span class="hljs-tag">&lt;/<span class="hljs-name">div</span>&gt;</span> {% endraw %}
+</code></pre>
+<p>First, I need to retrieve the data as I said before.</p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+
+<span class="hljs-meta">@app.route(<span class="hljs-params"><span class="hljs-string">&quot;/edit_contact/&lt;string:id&gt;&quot;</span>, methods=[<span class="hljs-string">&#x27;GET&#x27;</span>]</span>)</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">get_contact</span>(<span class="hljs-params"><span class="hljs-built_in">id</span>: <span class="hljs-built_in">int</span></span>) -&gt; <span class="hljs-built_in">str</span>:
+    conn = connection()
+    cur = conn.cursor()
+    cur.execute(<span class="hljs-string">&#x27;SELECT * FROM contacts WHERE idcontact = %d&#x27;</span>, (<span class="hljs-built_in">id</span>,))
+    data = cur.fetchall()
+    <span class="hljs-built_in">print</span>(data[<span class="hljs-number">0</span>])  <span class="hljs-comment"># Debug Message</span>
+
+    <span class="hljs-keyword">return</span> render_template(<span class="hljs-string">&#x27;edit.html&#x27;</span>, contact=data[<span class="hljs-number">0</span>])
+</code></pre>
+<p>Now that I have this, I can edit it. (Note, the previous function returns the template and the contact I&#39;ll edit.)</p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+
+<span class="hljs-meta">@app.route(<span class="hljs-params"><span class="hljs-string">&quot;/update_contact/&lt;string:id&gt;&quot;</span>, methods=[<span class="hljs-string">&#x27;POST&#x27;</span>]</span>)</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">update_contact</span>(<span class="hljs-params"><span class="hljs-built_in">id</span>: <span class="hljs-built_in">int</span></span>) -&gt; Response | <span class="hljs-built_in">str</span>:
+    <span class="hljs-keyword">if</span> request.method == <span class="hljs-string">&#x27;POST&#x27;</span>:
+        <span class="hljs-keyword">try</span>:
+            conn = connection()
+            cur = conn.cursor()
+            cur.callproc(<span class="hljs-string">&#x27;updateContact&#x27;</span>, (<span class="hljs-built_in">id</span>, request.form[<span class="hljs-string">&#x27;fullname&#x27;</span>], request.form[<span class="hljs-string">&#x27;phone&#x27;</span>], request.form[<span class="hljs-string">&#x27;email&#x27;</span>]))
+            conn.commit()  
+            flash(<span class="hljs-string">&quot;User Updated Successfully&quot;</span>)
+
+            <span class="hljs-keyword">return</span> redirect(url_for(<span class="hljs-string">&#x27;main.root&#x27;</span>))
+        <span class="hljs-keyword">except</span> mariadb.Error <span class="hljs-keyword">as</span> e:
+            <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Error executing SQL: <span class="hljs-subst">{e}</span>&quot;</span>)
+            <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;Error&quot;</span>
+        <span class="hljs-keyword">finally</span>:
+            <span class="hljs-keyword">if</span> conn:
+                conn.close()
+</code></pre>
+<p>Now that I&#39;m done, let&#39;s deploy the page to see if it works. (Note, while I was developing F-test, I didn&#39;t really use Postman to check if the APIs were working properly since it&#39;s a really small project. Remember, I had no idea about Flask until now :) ). </p>
+<pre><code class="hljs language-python"><span class="hljs-comment">#!/usr/bin/python3</span>
+
+<span class="hljs-keyword">from</span> app <span class="hljs-keyword">import</span> app
+<span class="hljs-keyword">import</span> sys
+
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&#x27;__main__&#x27;</span>:
+    app.run(debug=<span class="hljs-literal">True</span>)
+    sys.exit(<span class="hljs-number">0</span>)
+</code></pre>
+<p>Now&#39;s done! This will deploy a local server running on port 5000 by default. However, you can specify it with the <code>port=&quot;&quot;</code> arg. Note that once you finish running, you must press ctrl+c to kill the process (or you just can do the following if u didn&#39;t kill the process accidently, only applies for Linux):</p>
+<p>FIrst, check the process&#39; PID (that&#39;s a number, like 960 or 1738)</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">sudo</span> netstat -anp | more
+</code></pre>
+<p>Next, kill it </p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">sudo</span> <span class="hljs-built_in">kill</span> -9 &lt;PID&gt;
+</code></pre>
+<p>It&#39;s very important to me to keep ports non-listenable for hackers in case they use nmap to exploit &#39;em lmao</p>
+<h2 id="conclusion">Conclusion</h2>
+<figure><img loading="lazy" decoding="async" src="/images/f-test_img.png" alt="F-Test"><figcaption>F-Test</figcaption></figure>
+<p>Do u like it? I used Bootstrap and <a href="https://bootswatch.com/">Bootswatch</a> for the colors and designs. I&#39;m not quite good with CSS but I tried my best. </p>
+<p>I really did this project to challenge myself if I was capable to learn a new framework for me in less than one week. Of course, this was because I had to build another backend app for my college project which was way bigger than F-test. I think I accomplished it.</p>
+<p>And I forgot to say, my uni didn&#39;t give me any lessons about Flask (except for HTTP methods and stuff), I had to learn it by my own. That was quite good :), it remembered me some times I challenged myself with algebra equations with time on hand back in high school. Awesome. </p>
+<p>Hope you learn something new!. If you have some doubts or toubles, don&#39;t forget to <a href="mailto:elyayoveloz@gmail.com">mail</a> me. </p>
+<p>Happy coding :)</p>
+
+</div>
+<p class="fleuron" aria-hidden="true">&#10086;</p>
+<nav class="chapter-nav" aria-label="Other chapters">
+<a class="chapter-nav-link" href="/blog/life-and-its-tricks/"><span class="chapter-nav-dir">&larr; Previous</span><span class="chapter-nav-title">Life and It's Tricks</span></a>
+<a class="chapter-nav-link chapter-nav-next" href="/blog/read-this-if-you-feel-your-life-is-down-because-of-instant-pleasure/"><span class="chapter-nav-dir">Next &rarr;</span><span class="chapter-nav-title">Read This if You Feel your Life is Down because of Instant Pleasure</span></a>
+</nav>
+</article>
+</main>
+<footer class="colophon">
+<p>&copy; 2026 Yayo</p>
+</footer>
+</div>
+<script src="/site.js" defer></script>
+</body>
+</html>
