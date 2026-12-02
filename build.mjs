@@ -450,13 +450,19 @@ ${groups}
 
 function notFoundPage() {
   return layout({
-    title: "Not found",
+    title: "404",
     current: "/blog/",
     back: "/",
-    description: "This page does not exist in Yayo's Mind.",
-    body: `<h1>Not found</h1>
+    description: "Oopsie woopsie, this page doesn't exist.",
+    body: `<h1>404</h1>
+<p class="oopsie">Oopsie woopsie, this page doesn&rsquo;t exist.</p>
 ${fleuron()}
-<p><a href="/">Back to the beginning</a> &middot; <a href="/blog/">Contents</a></p>`,
+<blockquote class="epigraph">
+<p>The page you wanted never lived here,<br>
+or wandered off like a process with no parent.<br>
+The shell, as it has since Bell Labs,<br>
+answers only: <em>no such file or directory.</em></p>
+</blockquote>`,
   });
 }
 

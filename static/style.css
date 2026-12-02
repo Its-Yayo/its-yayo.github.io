@@ -179,6 +179,11 @@ h3 { font-size: 1.75rem; color: var(--links); margin: 2em 0 0.5em; }
   line-height: 1.7;
 }
 .epigraph p { margin: 0; }
+.oopsie {
+  text-align: center;
+  font-size: 1.3rem;
+  color: var(--muted);
+}
 
 .contents { list-style: none; margin: 0; padding: 0; }
 .contents-entry { margin: 1.7rem 0; }
