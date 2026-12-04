@@ -376,8 +376,7 @@ ${papers
   )
   .join("\n")}
 </ul>`
-    : `<p class="coming-soon">Nothing here yet.</p>
-<p>The papers from my master&rsquo;s and PhD will live here, each with a short synopsis and a place to read it.</p>`;
+    : `<p class="coming-soon">No publications yet.</p>`;
   return layout({
     title: "Publications",
     current: "/publications/",
@@ -398,7 +397,7 @@ function donatePage() {
     body: `<h1>Donate</h1>
 ${fleuron()}
 <p class="coming-soon">Coming soon.</p>
-<p>If you like this work, you will be able to support it here. The writing itself stays free, as it always has been.</p>`,
+<p>If you like my work, this space is for kind donations for research purposes.</p>`,
   });
 }
 
@@ -463,8 +462,11 @@ ${fleuron()}
 <p>The page you wanted never lived here,<br>
 or wandered off like a process with no parent.<br>
 The shell, as it has since Bell Labs,<br>
-answers only: <em>no such file or directory.</em></p>
-</blockquote>`,
+answers only:</p>
+</blockquote>
+<div class="prose"><pre><code>$ ls /the/page/you/wanted
+ls: cannot access '/the/page/you/wanted': No such file or directory</code></pre>
+<p class="errno-note"><code>&lt;errno.h&gt;</code> &middot; ENOENT 2 &mdash; No such file or directory</p></div>`,
   });
 }
 
