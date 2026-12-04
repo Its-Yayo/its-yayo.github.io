@@ -22,11 +22,11 @@
 }
 
 [data-theme="light"] {
-  --bg: #fdf6e3;
-  --bg-deep: #ece7cd;
-  --sheet: #f4f0d9;
-  --sheet-top: #f8f4e3;
-  --sheet-bottom: #ece7cd;
+  --bg: #f4f0d9;
+  --bg-deep: #e6e2cc;
+  --sheet: #efebd4;
+  --sheet-top: #f4f0d9;
+  --sheet-bottom: #e6e2cc;
   --text: #5c6a72;
   --muted: #829181;
   --faint: #9aa591;
@@ -253,11 +253,6 @@ h3 { font-size: 1.75rem; color: var(--links); margin: 2em 0 0.5em; }
   text-align: center;
   font-size: 1.3rem;
   color: var(--muted);
-}
-.errno-note {
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.98rem;
 }
 
 .contents { list-style: none; margin: 0; padding: 0; }

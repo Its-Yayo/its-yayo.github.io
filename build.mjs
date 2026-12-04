@@ -465,8 +465,7 @@ The shell, as it has since Bell Labs,<br>
 answers only:</p>
 </blockquote>
 <div class="prose"><pre><code>$ ls /the/page/you/wanted
-ls: cannot access '/the/page/you/wanted': No such file or directory</code></pre>
-<p class="errno-note"><code>&lt;errno.h&gt;</code> &middot; ENOENT 2 &mdash; No such file or directory</p></div>`,
+ls: cannot access '/the/page/you/wanted': No such file or directory</code></pre></div>`,
   });
 }
 
