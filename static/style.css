@@ -22,19 +22,19 @@
 }
 
 [data-theme="light"] {
-  --bg: #f4f0d9;
-  --bg-deep: #e6e2cc;
-  --sheet: #efebd4;
-  --sheet-top: #f4f0d9;
-  --sheet-bottom: #e6e2cc;
+  --bg: #efebd4;
+  --bg-deep: #e0dcc7;
+  --sheet: #e6e2cc;
+  --sheet-top: #efebd4;
+  --sheet-bottom: #e0dcc7;
   --text: #5c6a72;
   --muted: #829181;
   --faint: #9aa591;
   --links: #8da101;
   --links-soft: #8da10155;
-  --border: #e6e2cc;
+  --border: #d8d2b8;
   --border-soft: #d8d2b8;
-  --highlight: #e6e2cc;
+  --highlight: #e0dcc7;
   --code: #f85552;
 }
 
