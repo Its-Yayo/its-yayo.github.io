@@ -1,3 +1,25 @@
+const themeToggle = document.querySelector(".theme-toggle");
+if (themeToggle) {
+  const syncThemeLabel = () => {
+    themeToggle.setAttribute(
+      "aria-label",
+      document.documentElement.getAttribute("data-theme") === "light"
+        ? "Switch to dark mode"
+        : "Switch to light mode",
+    );
+  };
+  syncThemeLabel();
+  themeToggle.addEventListener("click", () => {
+    const next =
+      document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem("theme", next);
+    } catch (e) {}
+    syncThemeLabel();
+  });
+}
+
 document.addEventListener("click", (event) => {
   const btn = event.target.closest("[data-copy]");
   if (!btn) return;
