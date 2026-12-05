@@ -9,13 +9,12 @@ Quantum Physics / Biology. In the meantime, I read, write my journals and book's
 I've decided to split my writing architecture. On my [Substack](https://elyayoveloz.substack.com/) I will write shorter articles about life, that open up that opportunity to debate and think. In my personal site, I will write longer articles dedicated to my experiments, tutorials, demonstrations and some jokes about Quantum Mechanics as well hehe. I decided to split it since mixing things for me and throwing everything I thinking into here will confuse me and for the sake of my mind, separating them is the way to maintain some inner peace. The existing articles that have mental notes and lessons will prevail, don't worry.  
 
 I have a home-lab for simulations and my stuff (my obsidian livesync server, my cloud, navidrome, SearXNG instance, etc..). I'm very grateful for those people who kindly gave me this hardware so I can test and deploy my own stuff. I also maintain and build my inner self-kid 
-mentality, a curious mentality, where I can ask myself a lot of things without losing wonder. I love the uncertainty of this universe. I love this universe, I love nature, plants, trees, forests, grass and I'm a trully advocator of nature. Nature is still an important part in our lives. I also love taking care of Nella (see below) and talking to them. I don't like and believe in modern consumerism, I believe our stuff has a special place in us.
+mentality, a curious mentality, where I can ask myself a lot of things without losing wonder. I love the uncertainty of this universe. I love this universe, I love nature, plants, trees, forests, grass and I'm a trully advocator of nature. Nature is still an important part in our lives. I don't like and believe in modern consumerism, I believe our stuff has a special place in us.
 
 Despite the case whatsoever, I hope you all have a great time visiting my site and don't doubt to reach me in my [contact](https://its-yayo.github.io/contact) page
 
 
 ## Hobbies
-- I love taking care of Nella. my ultra-modified jailbroken white iPhone 4 which is eternal, contains a personal physical history (so its not just another white iPhone 4, it is Nella) contains my external and internal memories. It has my fav deep games, my personal private journal, my UNIX terminal, my personal books, and my apps that are frozen in time. Everything that is in there (and Nella per se) is mine. For real. I carry her with me everywhere.
 - I love science. I love maths, physics (classical and quantum), thermodynamics, Maxwell's equations, proteins, free energy, calculus and whatever that trascends limits
 - I love BSDs, Linux and Unix-like operating systems. It includes the history of Unix, PWB/UNIX, BSD, SunOS, IRIX, etc... history of computing, mainframes, micros, minis...
 - I love hardware as well. I love motherboards, logic gates, transitors.

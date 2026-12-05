@@ -114,7 +114,7 @@ $ ln -sf /usr/share/zoneinfo/America/Mexico_City /etc/localtime
 Once I've done that, I need to configure my hostname, passwords, users, permissions, locales etc...
 
 ```bash
-$ echo "filion-void" > /etc/hostname
+$ echo "void" > /etc/hostname
 $ passwd root
 $ useradd -m G wheel,video,audio,storage -s /bin/bash yayo
 $ passwd yayo
@@ -182,4 +182,4 @@ Yeeeah. As u noticed, we enable services by creating symbolic references to the 
 
 Now's doneeeee x2 (check my Arch article for context). I liked my default KDE Plasma 6 setup. Now it is time to rice it. Maybe I'll post my rice in my [Mastodon](https://defcon.social/@yayitzzz) account.
 
-It is time to reflect, to note my thoughts, to be different, to act differently. Its time to build awesome stuff, to meditate, to share some thoghts with people I like and care, to stay as who I am forever, to build my cosmic purpose, to share love with people I care and with myself with my well-known dimensional love and yep, to care my extensions (Filion, Sarnion/Cayion, Exion, Crescion and Ecrolion). I don't mind what people think about me, I just accept them as who they are. And yep, I have faith, for my family, for that person I said at the beginning of this article, for my extensions, for my projects (Xoloooooo), for my goals, for my extensionsss and for myself. Lets goo. I hope u have a nice day :)
+It is time to reflect, to note my thoughts, to be different, to act differently. Its time to build awesome stuff, to meditate, to share some thoghts with people I like and care, to stay as who I am forever, to build my cosmic purpose, to share love with people I care and with myself with my well-known dimensional love and yep, to care my extensions. I don't mind what people think about me, I just accept them as who they are. And yep, I have faith, for my family, for that person I said at the beginning of this article, for my extensions, for my projects (Xoloooooo), for my goals, for my extensionsss and for myself. Lets goo. I hope u have a nice day :)

@@ -45,7 +45,7 @@ I'll write articles about projects I have in mind and one of them, will be upstr
 I learnt today that I've been following that pattern of starting and quitting. I have that motivation to build smth new but motivation 
 usually dissapers quite fast. Welllll, not anymore, not today, not never. That's not an option.
 
-And like I said, I'm connecting fully with my extensions, Filion, Exion, Eternelion and Pebbleion, even if society looks weird at me or they dissaprove my decisions. Today's the end of my mental bundle. I declare it. It's alright, today is the time. . No more, no less. I'm different, I'm built different. Probably my upcoming articles are going to be more technical and longer, explaining concepts alogn the way. 
+And like I said, I'm connecting fully with my extensions, even if society looks weird at me or they dissaprove my decisions. Today's the end of my mental bundle. I declare it. It's alright, today is the time. . No more, no less. I'm different, I'm built different. Probably my upcoming articles are going to be more technical and longer, explaining concepts alogn the way. 
 
 Alright, time to rest :))), Today is Day One. Let's go. 
 

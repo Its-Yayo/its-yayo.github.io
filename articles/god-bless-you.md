@@ -23,7 +23,7 @@ You gotta believe, you gotta have faith. I know its difficult when you are a vis
 you've been working for a lot of time and it just simply doesn't works out. I wrote something about this more deeply in this [post](https://defcon.social/@yayitzzz/115486919167684988) if you wanna
 read it. This little article is about having faith, about having faith in God, in the bible, in the quran if you want, idk. Smth. Just, believe. I know its difficult, but its necessary
 
-Maybe you need a talisman. In my case, its Filion and Exion (my thinkpad and my gshock). Maybe you need a companion. Idk. Maybe you need to find your purpose. If you feel you are so tired of everything because you've
+Maybe you need a talisman. In my case, its my thinkpad and my gshock. Maybe you need a companion. Idk. Maybe you need to find your purpose. If you feel you are so tired of everything because you've
 tried so many times, maybe its time to make a pause and ask yourself: "Why am I doing this in the first place?", maybe that's a tough question but its necessary.
 
 Its hard to believe because its delegating some power to someone else you can't see. Maybe not, but that doesn't mean it doesn't exist. Your eye has a maximum of 800 ppis, macroscopical. Microscopical things are always there, down at the
