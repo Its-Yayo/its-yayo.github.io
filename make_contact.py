@@ -31,7 +31,7 @@ session_id = find(r"Session.*ID: ([0-9a-f]+)", "session id")
 
 contact = {
     "intro": "In case you want to reach me for something, write to me. I'll respond whenever I'm available.",
-    "no_social": "I do NOT have any modern social media accounts — no X, Reddit, Twitch, Instagram, Facebook, TikTok, Snapchat, LinkedIn, or anything that promotes hyper-connectivity.",
+    "no_social": "These are my only accounts and my only public presence. I have no others — anything else using my name or image is not me.",
     "groups": [
         {
             "title": "Write to me",
@@ -82,9 +82,14 @@ contact = {
                 },
                 {
                     "label": "ResearchGate",
-                    "value": "Luis De Leon",
-                    "href": find_link("ResearchGate"),
+                    "value": "My Profile",
+                    "href": find_link("ResearchGate").rstrip(">"),
                     "note": "for future papers",
+                },
+                {
+                    "label": "Facebook",
+                    "value": "My Profile",
+                    "href": "https://www.facebook.com/share/1REwfrDAuJ/?mibextid=wwXIfr",
                 },
             ],
         },
