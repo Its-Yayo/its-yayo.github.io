@@ -31,7 +31,7 @@ session_id = find(r"Session.*ID: ([0-9a-f]+)", "session id")
 
 contact = {
     "intro": "In case you want to reach me for something, write to me. I'll respond whenever I'm available.",
-    "no_social": "These are my only accounts and my only public presence. I have no others — anything else using my name or image is not me.",
+    "no_social": "These are my only accounts and my only public presence. I have no others.",
     "groups": [
         {
             "title": "Write to me",
