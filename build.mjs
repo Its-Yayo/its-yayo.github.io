@@ -205,9 +205,9 @@ function layout({ title, description, current, body, isHome = false, back = null
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(fullTitle)}</title>
 <meta name="description" content="${escapeHtml(description)}">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico?v=3" sizes="any">
+<link rel="icon" href="/favicon-32x32.png?v=3" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -221,7 +221,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <div class="grain" aria-hidden="true"></div>
 <div class="sheet">
 ${isHome ? `<header class="masthead">
-<a href="/" aria-label="Yayo's Mind"><img class="pfp" src="/images/pfp.jpg" alt="Yayo" width="72" height="72"></a>
+<a href="/" aria-label="Yayo's Mind"><img class="pfp" src="/images/pfp.jpg?v=3" alt="Yayo" width="72" height="72"></a>
 ${nav(current)}
 </header>` : `<p class="go-back-wrap"><a class="go-back" href="${back || "/"}">&lt; Go back</a></p>`}
 <main>
