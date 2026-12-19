@@ -414,12 +414,6 @@ ${notes.map((n) => noteCard(n)).join("\n")}
       url: `${SITE_URL}/notes/`,
     },
     body: `${notesToggle("notes")}
-<header class="notes-profile">
-<img class="note-avatar note-avatar-lg" src="/images/pfp.jpg?v=4" alt="Yayo" width="56" height="56">
-<div>
-<h1 class="notes-title">Yayo</h1>
-</div>
-</header>
 ${list}`,
   });
 }
