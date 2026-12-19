@@ -125,12 +125,13 @@ document.querySelectorAll("figure img").forEach((img) => {
       const twinkle = 1 - star.depth + star.depth * wave;
       /* Ink on cream reads far weaker than white on dark at the same
          values, so light mode gets near-full ink (floor 0.55, typical
-         0.75-1.0), same point radius as dark mode: same dots, same positions,
+         0.75-1.0) and a 1.45x point radius, since ink dots read thinner
+         than cream dots at equal size: same dots, same positions,
          same twinkle, visibility on par with dark mode. */
       const alpha = light
         ? Math.min(1, 0.55 + 0.45 * Math.sqrt(star.peak * twinkle))
         : star.peak * twinkle;
-      const radius = star.radius;
+      const radius = light ? star.radius * 1.45 : star.radius;
       if (light) {
         ctx.fillStyle = `rgba(33,30,26,${alpha.toFixed(3)})`;
       } else if (star.tint < 0.6) {
