@@ -52,3 +52,119 @@ document.querySelectorAll("figure img").forEach((img) => {
   if (img.complete && img.naturalWidth === 0) hide();
   else img.addEventListener("error", hide);
 });
+
+/* Star field outside the sheet: realistic tiny points, crisp at any
+   resolution. The canvas backing store matches the device pixels of the
+   viewport (a 4K screen gets a 4K canvas, retina gets its full pixel
+   ratio), and every star is a hard-edged point with no blur or halo, so
+   nothing looks like a JPG. Positions come from a fixed seed, so the same
+   sky appears on every page, and switching theme only flips the point
+   colour: white-cream in dark mode, ink in light mode, same dots. */
+(() => {
+  const canvas = document.createElement("canvas");
+  canvas.className = "starfield";
+  canvas.setAttribute("aria-hidden", "true");
+  document.body.prepend(canvas);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  /* Deterministic field: same positions on every page and theme. */
+  let seed = 20261218;
+  const rand = () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const COUNT = 320;
+  const stars = [];
+  for (let i = 0; i < COUNT; i++) {
+    const roll = rand();
+    /* Mostly distant pinpoints, a few nearer ones. Radius in CSS pixels;
+       scaled by the pixel ratio when drawn, so cores stay razor sharp. */
+    const radius = roll < 0.72 ? 0.55 + rand() * 0.35
+      : roll < 0.94 ? 0.9 + rand() * 0.35
+      : 1.25 + rand() * 0.4;
+    stars.push({
+      x: rand(),
+      y: rand(),
+      radius,
+      /* Peak brightness: faint for distant, clear for the few bright. */
+      peak: roll < 0.72 ? 0.35 + rand() * 0.3
+        : roll < 0.94 ? 0.6 + rand() * 0.3
+        : 0.85 + rand() * 0.15,
+      /* Slight warm/cool tint variation, like real stars. */
+      tint: rand(),
+      /* Calm but clearly alive: each star breathes on its own period. */
+      period: 3000 + rand() * 4000,
+      phase: rand() * Math.PI * 2,
+      depth: 0.45 + rand() * 0.35,
+    });
+  }
+
+  let width = 0;
+  let height = 0;
+  let ratio = 1;
+  const resize = () => {
+    ratio = Math.min(window.devicePixelRatio || 1, 3);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+  };
+
+  const draw = (now) => {
+    const light = document.documentElement.getAttribute("data-theme") === "light";
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const star of stars) {
+      const wave = 0.5 + 0.5 * Math.sin((now / star.period) * Math.PI * 2 + star.phase);
+      const twinkle = 1 - star.depth + star.depth * wave;
+      /* Ink points on cream stay quieter than white points on dark. */
+      const alpha = star.peak * twinkle * (light ? 0.62 : 1);
+      if (light) {
+        ctx.fillStyle = `rgba(33,30,26,${alpha.toFixed(3)})`;
+      } else if (star.tint < 0.6) {
+        ctx.fillStyle = `rgba(250,244,232,${alpha.toFixed(3)})`;
+      } else if (star.tint < 0.85) {
+        ctx.fillStyle = `rgba(238,240,246,${alpha.toFixed(3)})`;
+      } else {
+        ctx.fillStyle = `rgba(245,232,214,${alpha.toFixed(3)})`;
+      }
+      ctx.beginPath();
+      ctx.arc(star.x * width * ratio, star.y * height * ratio, star.radius * ratio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let raf = 0;
+  let last = 0;
+  const frame = (now) => {
+    raf = requestAnimationFrame(frame);
+    if (now - last < 33) return; /* ~30fps is plenty for a calm sky */
+    last = now;
+    draw(now);
+  };
+  const start = () => {
+    cancelAnimationFrame(raf);
+    if (reduced.matches) draw(0);
+    else raf = requestAnimationFrame(frame);
+  };
+
+  resize();
+  start();
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { resize(); if (reduced.matches) draw(0); }, 120);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelAnimationFrame(raf);
+    else start();
+  });
+  if (reduced.addEventListener) reduced.addEventListener("change", start);
+})();
