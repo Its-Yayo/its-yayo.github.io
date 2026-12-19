@@ -1,9 +1,11 @@
 ---
 title: "The importance of de-accelerating"
-date: 2026-11-14
+date: 2026-11-13
 tags: [meditation, habits, calm, intention]
 category: personal
 ---
+> *Note. This article was originally written on Substack but I decided to migrate it here.*
+
 ![Chill Laptop Wallpapers - Wallpaper Cave](/images/de-accelerating.jpg)
 
 We all live in a world that has a fast pace, that has a fast routine that we need to accomplish to fulfill our needs…, or maybe to fulfill our desires? It is really important to understand what habits we have in life and if those habits are making us better on what we wanna achieve.
