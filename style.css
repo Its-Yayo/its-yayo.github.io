@@ -580,6 +580,39 @@ figcaption { margin-top: 0.6rem; font-size: 0.92rem; font-style: italic; color: 
 .note-text { font-family: var(--serif); font-size: 1.28rem; line-height: 1.65; color: var(--text); overflow-wrap: break-word; }
 .note-text p { margin: 0 0 0.7em; }
 .note-text p:last-child { margin-bottom: 0; }
+
+/* Re-nota bubble: extra minimal, hairline, lots of air. */
+.note-quote {
+  display: flex;
+  gap: 0.65rem;
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.note-quote:hover { border-color: var(--border); }
+.note-quote-avatar {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.note-quote-main { flex: 1 1 auto; min-width: 0; }
+.note-quote-head { display: block; font-size: 0.92rem; line-height: 1.45; }
+.note-quote-time { margin-left: 0.55rem; color: var(--muted); }
+.note-quote-text {
+  display: block;
+  margin-top: 0.2rem;
+  font-family: var(--serif);
+  font-size: 1.02rem;
+  line-height: 1.55;
+  color: var(--muted);
+  overflow-wrap: break-word;
+}
+
 .note-actions { margin: 0.8rem 0 0; }
 .note-share {
   display: inline-flex;

@@ -310,8 +310,10 @@ ${blogRows(posts.filter((p) => p.category === category))}
 }
 
 /* Notes: short public notes, one card each, every note its own page.
-   Data lives in content/notes.json: [{ id, text, date }] where id is a
-   short hash (see scripts/add-note.mjs) and date is ISO with timezone.
+   Data lives in content/notes.json: [{ id, text, date, quote? }] where id
+   is a short hash (see scripts/add-note.mjs) and date is ISO with
+   timezone. A re-nota carries quote: { id, text, date }, a snapshot of
+   the quoted note, preserved even if the original is deleted.
    Publishing is one command for the assistant; Yayo just sends the text. */
 function loadNotes() {
   let notes = [];
@@ -364,8 +366,20 @@ function noteTextHtml(text) {
 
 const SHARE_ICON = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg>`;
 
+function noteQuoteHtml(quote) {
+  if (!quote || !/^[a-z0-9]{4,32}$/.test(quote.id || "") || !quote.text || !quote.date) return "";
+  return `<a class="note-quote" href="/notes/${quote.id}/" aria-label="Open the quoted note">
+<img class="note-quote-avatar" src="/images/pfp.jpg?v=4" alt="" width="28" height="28">
+<span class="note-quote-main">
+<span class="note-quote-head"><span class="note-name">Yayo</span> <time class="note-quote-time" datetime="${escapeHtml(quote.date)}" data-rel-time="${escapeHtml(quote.date)}" title="${escapeHtml(fmtDateTime(quote.date))}">${relTime(quote.date)}</time></span>
+<span class="note-quote-text">${escapeHtml(String(quote.text).trim()).replace(/\n/g, "<br>")}</span>
+</span>
+</a>`;
+}
+
 function noteCard(note, { individual = false } = {}) {
   const url = `${SITE_URL}/notes/${note.id}/`;
+  const quote = noteQuoteHtml(note.quote);
   return `<article class="note${individual ? " note-individual" : ""}"${individual ? "" : ` data-note-href="/notes/${note.id}/"`}>
 <img class="note-avatar" src="/images/pfp.jpg?v=4" alt="" width="44" height="44">
 <div class="note-main">
@@ -373,7 +387,7 @@ function noteCard(note, { individual = false } = {}) {
 <div class="note-text">
 ${noteTextHtml(note.text)}
 </div>
-<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
+${quote ? `${quote}\n` : ""}<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
 </div>
 </article>`;
 }
@@ -437,7 +451,7 @@ function notesFeedXml(notes) {
     <link>${SITE_URL}/notes/${n.id}/</link>
     <guid>${SITE_URL}/notes/${n.id}/</guid>
     <pubDate>${new Date(n.date).toUTCString()}</pubDate>
-    <description>${escapeHtml(n.text)}</description>
+    <description>${escapeHtml(n.quote && n.quote.text ? `${n.text}\n\n— quoting: ${n.quote.text}` : n.text)}</description>
   </item>`,
     )
     .join("\n");
