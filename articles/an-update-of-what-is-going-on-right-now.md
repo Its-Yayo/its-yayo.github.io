@@ -2,6 +2,7 @@
 title: "An update of what is going on right now"
 date: 2026-05-01
 tags: [unix, crux, red hat, timer_create(2), trascendence, extensions]
+category: personal
 ---
 Yeeees I know I know. It's been quite a while since I published my last article about Unix. I'm giving myself a time away from internet
 since I've been studying really hard to accomplish my goals. I'll not go into details but I'll say I'm gonna need some space for a deep mindset of study and lack-of-distractions. 

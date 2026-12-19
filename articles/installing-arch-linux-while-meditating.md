@@ -2,6 +2,7 @@
 title: "Installing Arch Linux while meditating"
 date: 2024-11-25
 tags: [self-love, linux, arch linux, gnu/linux]
+category: academic
 ---
 ## Table of Contents
 1. [Intro](#intro)

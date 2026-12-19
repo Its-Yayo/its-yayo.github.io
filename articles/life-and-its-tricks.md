@@ -2,6 +2,7 @@
 title: "Life and It's Tricks"
 date: 2023-08-01
 tags: [life, faith, love, passion]
+category: personal
 ---
 ## Table of Contents
 1. [Nunca se rindieron ](#nunca-se-rindieron)

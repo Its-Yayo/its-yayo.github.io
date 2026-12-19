@@ -2,6 +2,7 @@
 title: "It's just a thought"
 date: 2025-02-20
 tags: [self-love, mind, neurology]
+category: personal
 ---
 It's just a thought. 
 

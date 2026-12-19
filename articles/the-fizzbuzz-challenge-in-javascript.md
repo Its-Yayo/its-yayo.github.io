@@ -2,6 +2,7 @@
 title: "The Fizzbuzz Challenge in JavaScript"
 date: 2023-02-14
 tags: [JavaScript, Node]
+category: academic
 ---
 When we talk about a problem that's very common in an interview, we assume we already know how 
 to code and solve it. We can discuss some of the most popular problems, like the fibonacci algorithm, plenty of sorting algorithms, etc. and that's a true thing. 

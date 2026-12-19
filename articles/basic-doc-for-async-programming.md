@@ -2,6 +2,7 @@
 title: "Basic Doc for Async Programming"
 date: 2022-12-21
 tags: [Python, Asyncio]
+category: academic
 ---
 ## Table of Contents
 1. [Basics](#basics)

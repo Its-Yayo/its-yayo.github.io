@@ -2,6 +2,7 @@
 title: "When information becomes gossip"
 date: 2026-09-13
 tags: [gossips, detox, mental health, curated info]
+category: personal
 ---
 I wanna share this article as a way to raise awareness about this so-called "gossips" and the profound negative impact in life with the arise of social media and short-format video content, as well as offline gossiping. 
 

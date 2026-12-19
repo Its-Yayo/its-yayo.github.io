@@ -2,6 +2,7 @@
 title: "A big project just started today"
 date: 2025-03-10
 tags: [linux, gnu/linux]
+category: academic
 ---
 That's it. No clickbait or smth.
 

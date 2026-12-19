@@ -2,6 +2,7 @@
 title: "An update of the distro"
 date: 2025-04-12
 tags: [linux, gnu/linux]
+category: academic
 ---
 Just a short message about an update about Xolo (the distro I'm building). There's no iso bootable for now but there will be one soon. 
 The package manager will be extremely fast cuz it uses musl (alongside with Rust). Each package will be referenced as a .nop file (same as a 

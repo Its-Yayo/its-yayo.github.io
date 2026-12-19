@@ -2,6 +2,7 @@
 title: "A sentimental note"
 date: 2025-10-22
 tags: [self-love, love, trascendence, quantum extensions]
+category: personal
 ---
 This is going to be a pretty quick note cuz I had to write it as an emergency to relief myself. No Linux (except my Arch with hyprland), no 
 technical stuff, nop. I just wanna note some things as a public diary and, of course, share with y'all what I've been thinking these days. I cloned my page

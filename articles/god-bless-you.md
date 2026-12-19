@@ -2,6 +2,7 @@
 title: "God Bless You"
 date: 2025-11-09
 tags: [self-love, God, extensions]
+category: personal
 ---
 God Bless You
 

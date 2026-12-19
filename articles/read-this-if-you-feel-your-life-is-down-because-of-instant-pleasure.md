@@ -2,6 +2,7 @@
 title: "Read This if You Feel your Life is Down because of Instant Pleasure"
 date: 2024-04-06
 tags: [self-improvement, own life's path]
+category: personal
 ---
 ## Table of Contents
 1. [Read this first](#read-this-first)

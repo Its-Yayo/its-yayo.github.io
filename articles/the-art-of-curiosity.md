@@ -2,6 +2,7 @@
 title: "The Art Of Curiosity"
 date: 2026-07-08
 tags: [santuary, curiosity, wonder, knowledge, mental health]
+category: personal
 ---
 I've been reflecting on this for some weeks and months, about this sense of curiosity. Curiosity of what? Of basically 
 everything. And I believe I can't redact everything in a single article, it deserves a book about it and I'll write it. 

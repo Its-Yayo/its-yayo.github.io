@@ -91,6 +91,7 @@ function loadArticles() {
       title: meta.title || slug,
       date: meta.date || "1970-01-01",
       tags: parseTags(meta.tags),
+      category: ["personal","academic"].includes(meta.category) ? meta.category : null,
       body,
     });
   }
@@ -273,8 +274,8 @@ function tagLinks(tags) {
     .join(" ");
 }
 
-function blogListPage(posts) {
-  const rows = [...posts]
+function blogRows(posts) {
+  return [...posts]
     .reverse()
     .map(
       (p) => `<li class="contents-entry">
@@ -283,17 +284,34 @@ function blogListPage(posts) {
 </li>`,
     )
     .join("\n");
-  return layout({
-    title: "Blog",
-    current: "/blog/",
-    back: "/",
-    description: "The blog of Yayo's Mind: every chapter, in order.",
-    body: `${notesToggle("blog")}
-<h1>Contents</h1>
+}
+
+function blogListPage(posts, category = null) {
+  const label = category === "personal" ? "Personal" : category === "academic" ? "Academic" : null;
+  const section = (cat, heading) => `<h2>${heading}</h2>
+<ol class="contents">
+${blogRows(posts.filter((p) => p.category === cat))}
+</ol>`;
+  const body = category
+    ? `${notesToggle(category)}
+<h1>${label} Blog</h1>
 ${fleuron()}
 <ol class="contents">
-${rows}
-</ol>`,
+${blogRows(posts.filter((p) => p.category === category))}
+</ol>`
+    : `${notesToggle("blog")}
+<h1>Contents</h1>
+${fleuron()}
+${section("personal", "Personal Blog")}
+${section("academic", "Academic Blog")}`;
+  return layout({
+    title: label ? `${label} Blog` : "Blog",
+    current: "/blog/",
+    back: "/",
+    description: label
+      ? `The ${label.toLowerCase()} blog of Yayo's Mind.`
+      : "The blog of Yayo's Mind: personal and academic chapters, in order.",
+    body,
   });
 }
 
@@ -372,7 +390,9 @@ function notesToggle(active) {
   return `<nav class="notes-toggle" aria-label="Notes and blog">
 ${item("notes", "Notes", "/notes/")}
 <span class="notes-toggle-sep" aria-hidden="true">|</span>
-${item("blog", "Blog", "/blog/")}
+${item("personal", "Personal", "/blog/personal/")}
+<span class="notes-toggle-sep" aria-hidden="true">|</span>
+${item("academic", "Academic", "/blog/academic/")}
 </nav>`;
 }
 
@@ -736,6 +756,9 @@ function main() {
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
   write("blog/index.html", blogListPage(posts));
+  write("blog/personal/index.html", blogListPage(posts, "personal"));
+  write("blog/academic/index.html", blogListPage(posts, "academic"));
+  urls.push("/blog/personal/", "/blog/academic/");
   write("notes/index.html", notesPage(notes));
   for (const note of notes) {
     write(`notes/${note.id}/index.html`, notePage(note));

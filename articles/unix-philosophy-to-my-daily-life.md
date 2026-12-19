@@ -2,6 +2,7 @@
 title: "Unix philosophy to my daily life"
 date: 2026-01-22
 tags: [unix, BSDs, C, FHS, meditation, trascendental]
+category: personal
 ---
 This is a personal article for me. I will explain what I've seen so far with society and then I will reflect about Unix, the C programming language, BSDs, etc..
 

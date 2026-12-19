@@ -2,6 +2,7 @@
 title: "Xolo is now in testing"
 date: 2025-06-28
 tags: [linux, security]
+category: academic
 ---
 I've wanted to write this for a couple of weeks but now its the time. Right now its 8:40 pm and I'm just
 reflecting with myself about some mental thoughts I've been having lately. In the meantime, my team and I 

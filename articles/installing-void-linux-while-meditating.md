@@ -2,6 +2,7 @@
 title: "Installing Void Linux while meditating"
 date: 2025-09-30
 tags: [self-love, quantum extensions, linux, void linux, gnu/linux]
+category: academic
 ---
 ## Table of Contents
 1. [Intro](#intro)

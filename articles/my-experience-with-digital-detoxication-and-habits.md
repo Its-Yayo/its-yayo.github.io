@@ -2,6 +2,7 @@
 title: "My experience with digital detox and habits"
 date: 2026-07-24
 tags: [reading, programming, learning, meditating, reflecting]
+category: personal
 ---
 I just wanted to write a short quick article about my process with digital detox before starting my articles about servers and Zig. 
 

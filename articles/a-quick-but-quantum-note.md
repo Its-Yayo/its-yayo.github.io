@@ -2,6 +2,7 @@
 title: "A quick but quantum note"
 date: 2025-08-09
 tags: [meditation, science]
+category: personal
 ---
 This is going to be a quick note, I really want to share this with y'all. Now I'm able to write it, the last couple of weeks I couldn't but now, that I found some discipline, I'm ready
 

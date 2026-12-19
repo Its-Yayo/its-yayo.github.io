@@ -2,6 +2,7 @@
 title: "How I Learned Flask in 2 Days"
 date: 2023-10-01
 tags: [Python, Flask, Backend, Web Dev]
+category: academic
 ---
 Github Resource [here](https://github.com/Its-Yayo/f-test)
 

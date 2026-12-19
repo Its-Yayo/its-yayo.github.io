@@ -2,6 +2,7 @@
 title: "My Perspective about Love"
 date: 2024-08-10
 tags: [self-improvement, self-love]
+category: personal
 ---
 This is gonna be a pretty short article, since I wanna express myself in something really interesting I've been relearning once I found my deep purpose/eternity path. This interesting stuff is 
 called love.
