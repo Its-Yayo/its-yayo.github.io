@@ -388,11 +388,11 @@ function notesToggle(active) {
   const item = (key, label, href) =>
     `<a href="${href}"${key === active ? ' class="is-active" aria-current="page"' : ""}>${label}</a>`;
   return `<nav class="notes-toggle" aria-label="Notes and blog">
-${item("notes", "Notes", "/notes/")}
-<span class="notes-toggle-sep" aria-hidden="true">|</span>
 ${item("personal", "Personal Blog", "/blog/personal/")}
 <span class="notes-toggle-sep" aria-hidden="true">|</span>
 ${item("academic", "Academic Blog", "/blog/academic/")}
+<span class="notes-toggle-sep" aria-hidden="true">|</span>
+${item("notes", "Notes", "/notes/")}
 </nav>`;
 }
 
