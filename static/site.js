@@ -25,6 +25,12 @@ document.addEventListener("click", (event) => {
   if (!btn) return;
   const text = btn.getAttribute("data-copy");
   const done = () => {
+    const label = btn.querySelector(".note-share-label");
+    if (label) {
+      label.textContent = "Copied";
+      setTimeout(() => { label.textContent = ""; }, 1500);
+      return;
+    }
     const old = btn.textContent;
     btn.textContent = "Copied";
     setTimeout(() => {
@@ -52,6 +58,41 @@ document.querySelectorAll("figure img").forEach((img) => {
   if (img.complete && img.naturalWidth === 0) hide();
   else img.addEventListener("error", hide);
 });
+
+
+/* Notes: whole card opens the individual note (share button excluded),
+   and relative times stay fresh after the static build. */
+document.addEventListener("click", (event) => {
+  const card = event.target.closest("[data-note-href]");
+  if (!card) return;
+  if (event.target.closest("button, a")) return;
+  if (window.getSelection && String(window.getSelection())) return;
+  window.location.href = card.getAttribute("data-note-href");
+});
+(() => {
+  const rel = (iso) => {
+    const sec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (!Number.isFinite(sec)) return null;
+    if (sec < 60) return "now";
+    const min = Math.floor(sec / 60);
+    if (min < 60) return min + "m";
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return hr + "h";
+    const day = Math.floor(hr / 24);
+    if (day < 7) return day + "d";
+    const wk = Math.floor(day / 7);
+    if (wk < 5) return wk + "w";
+    const mo = Math.floor(day / 30);
+    if (mo < 12) return mo + "mo";
+    return Math.floor(day / 365) + "y";
+  };
+  const refresh = () => document.querySelectorAll("[data-rel-time]").forEach((el) => {
+    const v = rel(el.getAttribute("data-rel-time"));
+    if (v) el.textContent = v;
+  });
+  refresh();
+  setInterval(refresh, 60000);
+})();
 
 /* Star field outside the sheet: realistic tiny points, crisp at any
    resolution. The canvas backing store matches the device pixels of the

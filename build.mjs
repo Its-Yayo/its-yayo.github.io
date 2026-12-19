@@ -180,7 +180,7 @@ function readJson(rel) {
 
 const NAV = [
   ["About", "/about/"],
-  ["Blog", "/blog/"],
+  ["Notes", "/notes/"],
   ["Publications", "/publications/"],
   ["Projects", "/projects/"],
   ["Donate", "/donate/"],
@@ -196,7 +196,7 @@ function nav(current) {
   </nav>`;
 }
 
-function layout({ title, description, current, body, isHome = false, back = null }) {
+function layout({ title, description, current, body, isHome = false, back = null, og = null }) {
   const fullTitle = isHome ? "Yayo's Mind" : `${title} · Yayo's Mind`;
   const year = new Date().getFullYear();
   return `<!DOCTYPE html>
@@ -210,7 +210,14 @@ function layout({ title, description, current, body, isHome = false, back = null
 <link rel="icon" href="/favicon-32x32.png?v=4" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">${og ? `
+<link rel="alternate" type="application/rss+xml" title="Yayo's Mind — Notes" href="/notes/feed.xml">
+<meta property="og:type" content="${escapeHtml(og.type || "article")}">
+<meta property="og:title" content="${escapeHtml(og.title)}">
+<meta property="og:description" content="${escapeHtml(og.description)}">
+<meta property="og:url" content="${escapeHtml(og.url)}">
+<meta property="og:image" content="${SITE_URL}/images/pfp.jpg">
+<meta name="twitter:card" content="summary">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
@@ -281,13 +288,164 @@ function blogListPage(posts) {
     current: "/blog/",
     back: "/",
     description: "The blog of Yayo's Mind: every chapter, in order.",
-    body: `<h1>Contents</h1>
+    body: `${notesToggle("blog")}
+<h1>Contents</h1>
 ${fleuron()}
 <ol class="contents">
 ${rows}
 </ol>`,
   });
 }
+
+/* Notes: short public notes, one card each, every note its own page.
+   Data lives in content/notes.json: [{ id, text, date }] where id is a
+   short hash (see scripts/add-note.mjs) and date is ISO with timezone.
+   Publishing is one command for the assistant; Yayo just sends the text. */
+function loadNotes() {
+  let notes = [];
+  try {
+    notes = readJson("content/notes.json");
+  } catch {
+    notes = [];
+  }
+  if (!Array.isArray(notes)) notes = [];
+  return notes
+    .filter((n) => n && /^[a-z0-9]{4,32}$/.test(n.id || "") && n.text && n.date)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+function relTime(iso, now = Date.now()) {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "";
+  const sec = Math.max(0, Math.floor((now - then) / 1000));
+  if (sec < 60) return "now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day}d`;
+  const wk = Math.floor(day / 7);
+  if (wk < 5) return `${wk}w`;
+  const mo = Math.floor(day / 30);
+  if (mo < 12) return `${mo}mo`;
+  return `${Math.floor(day / 365)}y`;
+}
+
+function fmtDateTime(iso) {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return iso;
+  return d.toLocaleString("en-US", {
+    timeZone: "America/Mexico_City",
+    year: "numeric", month: "long", day: "numeric",
+    hour: "numeric", minute: "2-digit",
+  });
+}
+
+function noteTextHtml(text) {
+  return String(text)
+    .trim()
+    .split(/\n{2,}/)
+    .map((para) => `<p>${escapeHtml(para).replace(/\n/g, "<br>")}</p>`)
+    .join("\n");
+}
+
+const SHARE_ICON = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg>`;
+
+function noteCard(note, { individual = false } = {}) {
+  const url = `${SITE_URL}/notes/${note.id}/`;
+  return `<article class="note${individual ? " note-individual" : ""}"${individual ? "" : ` data-note-href="/notes/${note.id}/"`}>
+<img class="note-avatar" src="/images/pfp.jpg?v=4" alt="" width="44" height="44">
+<div class="note-main">
+<p class="note-head"><span class="note-name">Yayo</span> <a class="note-time" href="/notes/${note.id}/" title="${escapeHtml(fmtDateTime(note.date))}"><time datetime="${escapeHtml(note.date)}" data-rel-time="${escapeHtml(note.date)}">${relTime(note.date)}</time></a></p>
+<div class="note-text">
+${noteTextHtml(note.text)}
+</div>
+<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
+</div>
+</article>`;
+}
+
+function notesToggle(active) {
+  const item = (key, label, href) =>
+    `<a href="${href}"${key === active ? ' class="is-active" aria-current="page"' : ""}>${label}</a>`;
+  return `<nav class="notes-toggle" aria-label="Notes and blog">
+${item("notes", "Notes", "/notes/")}
+<span class="notes-toggle-sep" aria-hidden="true">|</span>
+${item("blog", "Blog", "/blog/")}
+</nav>`;
+}
+
+function notesPage(notes) {
+  const list = notes.length
+    ? `<div class="notes-list">
+${notes.map((n) => noteCard(n)).join("\n")}
+</div>`
+    : `<p class="coming-soon">No notes yet.</p>`;
+  return layout({
+    title: "Notes",
+    current: "/notes/",
+    back: "/",
+    description: "Notes: short thoughts from Yayo, as they arrive.",
+    og: {
+      type: "website",
+      title: "Notes · Yayo's Mind",
+      description: "Short thoughts from Yayo, as they arrive.",
+      url: `${SITE_URL}/notes/`,
+    },
+    body: `${notesToggle("notes")}
+<header class="notes-profile">
+<img class="note-avatar note-avatar-lg" src="/images/pfp.jpg?v=4" alt="Yayo" width="56" height="56">
+<div>
+<h1 class="notes-title">Yayo</h1>
+</div>
+</header>
+${list}`,
+  });
+}
+
+function notePage(note) {
+  const excerpt = String(note.text).replace(/\s+/g, " ").trim().slice(0, 160);
+  return layout({
+    title: "Yayo",
+    current: "/notes/",
+    back: "/notes/",
+    description: excerpt,
+    og: {
+      title: "Yayo · Notes",
+      description: excerpt,
+      url: `${SITE_URL}/notes/${note.id}/`,
+    },
+    body: `${notesToggle("notes")}
+${noteCard(note, { individual: true })}
+<p class="notes-all"><a href="/notes/">&larr; All notes</a></p>`,
+  });
+}
+
+function notesFeedXml(notes) {
+  const items = notes
+    .map(
+      (n) => `  <item>
+    <title>${escapeHtml(String(n.text).replace(/\s+/g, " ").trim().slice(0, 80))}</title>
+    <link>${SITE_URL}/notes/${n.id}/</link>
+    <guid>${SITE_URL}/notes/${n.id}/</guid>
+    <pubDate>${new Date(n.date).toUTCString()}</pubDate>
+    <description>${escapeHtml(n.text)}</description>
+  </item>`,
+    )
+    .join("\n");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+<channel>
+  <title>Yayo's Mind — Notes</title>
+  <link>${SITE_URL}/notes/</link>
+  <description>Short thoughts from Yayo, as they arrive.</description>
+${items}
+</channel>
+</rss>
+`;
+}
+
 
 function chapterPage(post, prev, next) {
   const prevLink = prev
@@ -572,11 +730,18 @@ function main() {
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
-  const urls = ["/", "/about/", "/blog/", "/publications/", "/projects/", "/donate/", "/contact/"];
+  const notes = loadNotes();
+  const urls = ["/", "/about/", "/notes/", "/blog/", "/publications/", "/projects/", "/donate/", "/contact/"];
 
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
   write("blog/index.html", blogListPage(posts));
+  write("notes/index.html", notesPage(notes));
+  for (const note of notes) {
+    write(`notes/${note.id}/index.html`, notePage(note));
+    urls.push(`/notes/${note.id}/`);
+  }
+  write("notes/feed.xml", notesFeedXml(notes));
   write("publications/index.html", publicationsPage());
   write("projects/index.html", projectsPage());
   write("donate/index.html", donatePage());
@@ -623,7 +788,7 @@ function main() {
 
   copyStatic();
 
-  console.log(`built ${posts.length} chapters, ${byTag.size} tags, ${urls.length} pages -> dist/`);
+  console.log(`built ${posts.length} chapters, ${notes.length} notes, ${byTag.size} tags, ${urls.length} pages -> dist/`);
 }
 
 main();
