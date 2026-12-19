@@ -1,0 +1,47 @@
+{
+  "intro": "Right now my priority is studying and sustained offline focus. These projects move when there is space.",
+  "groups": [
+    {
+      "title": "Projects",
+      "items": [
+        {
+          "label": "Still",
+          "summary": "A journal with end-to-end encryption always on by default, on the web, on any device. Free, no AI, no corporate owner.",
+          "note": "Early alpha, not launched yet."
+        },
+        {
+          "label": "Ramskit",
+          "href": "https://github.com/Its-Yayo/Ramskit",
+          "summary": "A small command-line tool to encrypt and decrypt, written in Python.",
+          "note": "Open source, since 2023."
+        },
+        {
+          "label": "BioDatos",
+          "summary": "A private, local encyclopedia of emotions and Ives products, built for my mom. She holds the information; it is for a few people.",
+          "note": "Private repository, because it is a local project. Built with Next.js."
+        },
+        {
+          "label": "Yayo's Mind",
+          "href": "/",
+          "summary": "This site. Where I think in public, slowly, without social media.",
+          "note": "its-yayo.github.io"
+        }
+      ]
+    },
+    {
+      "title": "Ideas",
+      "items": [
+        {
+          "label": "pity",
+          "summary": "Process introspection tool, yeahhh. A small C tool for Linux to inspect /proc/<pid>: RSS, VMS, heap, stack, visual debugging, snapshots.",
+          "note": "Idea only. Nothing built yet."
+        },
+        {
+          "label": "Math exercises",
+          "summary": "A public repository of math exercises done by hand, for myself and for anyone they may help.",
+          "note": "Idea only, unnamed yet."
+        }
+      ]
+    }
+  ]
+}

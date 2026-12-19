@@ -182,6 +182,7 @@ const NAV = [
   ["About", "/about/"],
   ["Blog", "/blog/"],
   ["Publications", "/publications/"],
+  ["Projects", "/projects/"],
   ["Donate", "/donate/"],
   ["Contact", "/contact/"],
 ];
@@ -449,6 +450,40 @@ ${groups}
   });
 }
 
+function projectsPage() {
+  const c = readJson("content/projects.json");
+  const groups = c.groups
+    .map(
+      (g) => `<section class="contact-group">
+<h2>${escapeHtml(g.title)}</h2>
+<ul class="contact-list project-list">
+${g.items
+  .map((it) => {
+    const name = it.href
+      ? `<a href="${escapeHtml(it.href)}">${escapeHtml(it.label)}</a>`
+      : escapeHtml(it.label);
+    const note = it.note
+      ? `<span class="project-note">${escapeHtml(it.note)}</span>`
+      : "";
+    return `<li><span class="contact-label">${name}</span><span class="project-summary">${escapeHtml(it.summary)}${note}</span></li>`;
+  })
+  .join("\n")}
+</ul>
+</section>`,
+    )
+    .join("\n");
+  return layout({
+    title: "Projects",
+    current: "/projects/",
+    back: "/",
+    description: "Projects: Still, Ramskit, BioDatos, Yayo's Mind, and a few ideas.",
+    body: `<h1>Projects</h1>
+${fleuron()}
+<p class="quiet">${escapeHtml(c.intro)}</p>
+${groups}`,
+  });
+}
+
 function notFoundPage() {
   return layout({
     title: "404",
@@ -534,12 +569,13 @@ function main() {
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
-  const urls = ["/", "/about/", "/blog/", "/publications/", "/donate/", "/contact/"];
+  const urls = ["/", "/about/", "/blog/", "/publications/", "/projects/", "/donate/", "/contact/"];
 
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
   write("blog/index.html", blogListPage(posts));
   write("publications/index.html", publicationsPage());
+  write("projects/index.html", projectsPage());
   write("donate/index.html", donatePage());
   write("contact/index.html", contactPage());
   write("404.html", notFoundPage());
