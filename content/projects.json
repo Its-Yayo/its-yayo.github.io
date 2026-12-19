@@ -11,9 +11,9 @@
         },
         {
           "label": "Ramskit",
-          "href": "https://github.com/Its-Yayo/Ramskit",
           "summary": "A small command-line tool to encrypt and decrypt, written in Python.",
-          "note": "Latest version v1.2.1 · Open source (GPLv3), since 2023. No plans to modify it right now."
+          "note": "Latest version v1.2.1 · Open source (GPLv3), since 2023. No plans to modify it right now.",
+          "sourceHref": "https://github.com/Its-Yayo/Ramskit"
         },
         {
           "label": "BioDatos",

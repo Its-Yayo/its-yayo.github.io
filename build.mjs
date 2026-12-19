@@ -459,9 +459,12 @@ function projectsPage() {
 <ul class="contact-list project-list">
 ${g.items
   .map((it) => {
-    const name = it.href
+    const linkedName = it.href
       ? `<a href="${escapeHtml(it.href)}">${escapeHtml(it.label)}</a>`
       : escapeHtml(it.label);
+    const name = it.sourceHref
+      ? `${linkedName} (source <a href="${escapeHtml(it.sourceHref)}">here</a>)`
+      : linkedName;
     const note = it.note
       ? `<span class="project-note">${escapeHtml(it.note)}</span>`
       : "";
