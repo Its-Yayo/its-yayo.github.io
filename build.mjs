@@ -181,7 +181,7 @@ function readJson(rel) {
 
 const NAV = [
   ["About", "/about/"],
-  ["Writings", "/writings/"],
+  ["Writings", "/notes/"],
   ["Publications", "/publications/"],
   ["Projects", "/projects/"],
   ["Donate", "/donate/"],
@@ -388,11 +388,11 @@ function notesToggle(active) {
   const item = (key, label, href) =>
     `<a href="${href}"${key === active ? ' class="is-active" aria-current="page"' : ""}>${label}</a>`;
   return `<nav class="notes-toggle" aria-label="Notes and blog">
-${item("personal", "Personal Blog", "/writings/#personal")}
+${item("personal", "Personal Blog", "/blog/personal/")}
 <span class="notes-toggle-sep" aria-hidden="true">|</span>
-${item("academic", "Academic Blog", "/writings/#academic")}
+${item("academic", "Academic Blog", "/blog/academic/")}
 <span class="notes-toggle-sep" aria-hidden="true">|</span>
-${item("notes", "Notes", "/writings/#notes")}
+${item("notes", "Notes", "/notes/")}
 </nav>`;
 }
 
@@ -415,57 +415,6 @@ ${notes.map((n) => noteCard(n)).join("\n")}
     },
     body: `${notesToggle("notes")}
 ${list}`,
-  });
-}
-
-/* Writings: one calm local selector. All three lists (personal blog,
-   academic blog, notes) are generated into this single static page from
-   the same sources as /blog/* and /notes/; switching tabs is purely
-   local vanilla JS (see site.js), no reload and no API. Deep links:
-   /writings/#personal, #academic, #notes. The old routes stay alive. */
-function writingsPage(posts, notes) {
-  const tab = (key, label, selected) =>
-    `<button class="writings-tab${selected ? " is-active" : ""}" type="button" role="tab" id="tab-${key}" data-writings-tab="${key}" aria-controls="panel-${key}" aria-selected="${selected}" tabindex="${selected ? "0" : "-1"}">${label}</button>`;
-  const blogPanel = (cat, heading, selected) => `<section class="writings-panel" id="panel-${cat}" role="tabpanel" aria-labelledby="tab-${cat}" data-writings-panel="${cat}"${selected ? "" : " hidden"}>
-<h1>${heading}</h1>
-${fleuron()}
-<ol class="contents">
-${blogRows(posts.filter((p) => p.category === cat))}
-</ol>
-</section>`;
-  const notesList = notes.length
-    ? `<div class="notes-list">
-${notes.map((n) => noteCard(n)).join("\n")}
-</div>`
-    : `<p class="coming-soon">No notes yet.</p>`;
-  return layout({
-    title: "Writings",
-    current: "/writings/",
-    back: "/",
-    description: "Writings: the personal blog, the academic blog and the notes of Yayo's Mind, in one calm place.",
-    og: {
-      type: "website",
-      title: "Writings · Yayo's Mind",
-      description: "Personal blog, academic blog and notes, in one calm place.",
-      url: `${SITE_URL}/writings/`,
-    },
-    body: `<nav class="notes-toggle writings-toggle" role="tablist" aria-label="Writings">
-${tab("personal", "Personal Blog", true)}
-<span class="notes-toggle-sep" aria-hidden="true">|</span>
-${tab("academic", "Academic Blog", false)}
-<span class="notes-toggle-sep" aria-hidden="true">|</span>
-${tab("notes", "Notes", false)}
-<span class="writings-underline" aria-hidden="true"></span>
-</nav>
-${blogPanel("personal", "Personal Blog", true)}
-${blogPanel("academic", "Academic Blog", false)}
-<section class="writings-panel" id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" data-writings-panel="notes" hidden>
-<h1>Notes</h1>
-${fleuron()}
-${notesList}
-</section>
-<noscript><style>.writings-panel[hidden]{display:block}.writings-underline{display:none}</style></noscript>
-<script>(function(){var t=(location.hash||"").slice(1);if(["personal","academic","notes"].indexOf(t)<0)t="personal";document.querySelectorAll("[data-writings-tab]").forEach(function(b){var on=b.getAttribute("data-writings-tab")===t;b.classList.toggle("is-active",on);b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1;});document.querySelectorAll("[data-writings-panel]").forEach(function(p){p.hidden=p.getAttribute("data-writings-panel")!==t;});})();</script>`,
   });
 }
 
@@ -789,34 +738,13 @@ ${urls.map((u) => `  <url><loc>${SITE_URL}${u}</loc></url>`).join("\n")}
 `;
 }
 
-/* Calm alias redirects: /writings/<category>/<slug>/ and
-   /writings/notes/<hash>/ point at the canonical /blog/<slug>/ and
-   /notes/<hash>/ pages. Meta refresh + canonical + JS replace, so no
-   duplicate content and no broken shared links. Sitemap stays canonical. */
-function aliasRedirectPage(title, canonicalPath) {
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>${escapeHtml(title)} · Yayo's Mind</title>
-<link rel="canonical" href="${SITE_URL}${canonicalPath}">
-<meta http-equiv="refresh" content="0; url=${canonicalPath}">
-<script>location.replace(${JSON.stringify(canonicalPath)});</script>
-</head>
-<body>
-<p>This page lives at <a href="${canonicalPath}">${canonicalPath}</a>.</p>
-</body>
-</html>
-`;
-}
-
 function main() {
   const posts = loadArticles();
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
   const notes = loadNotes();
-  const urls = ["/", "/about/", "/writings/", "/notes/", "/blog/", "/publications/", "/projects/", "/donate/", "/contact/"];
+  const urls = ["/", "/about/", "/notes/", "/blog/", "/publications/", "/projects/", "/donate/", "/contact/"];
 
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
@@ -824,12 +752,9 @@ function main() {
   write("blog/personal/index.html", blogListPage(posts, "personal"));
   write("blog/academic/index.html", blogListPage(posts, "academic"));
   urls.push("/blog/personal/", "/blog/academic/");
-  write("writings/index.html", writingsPage(posts, notes));
   write("notes/index.html", notesPage(notes));
   for (const note of notes) {
     write(`notes/${note.id}/index.html`, notePage(note));
-    write(`writings/notes/${note.id}/index.html`,
-      aliasRedirectPage("Yayo", `/notes/${note.id}/`));
     urls.push(`/notes/${note.id}/`);
   }
   write("notes/feed.xml", notesFeedXml(notes));
@@ -841,10 +766,6 @@ function main() {
 
   posts.forEach((p, i) => {
     write(`blog/${p.slug}/index.html`, chapterPage(p, posts[i - 1], posts[i + 1]));
-    if (p.category) {
-      write(`writings/${p.category}/${p.slug}/index.html`,
-        aliasRedirectPage(p.title, `/blog/${p.slug}/`));
-    }
     urls.push(`/blog/${p.slug}/`);
     write(
       `${p.slug}/index.html`,
