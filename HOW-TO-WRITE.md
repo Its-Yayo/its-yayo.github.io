@@ -21,6 +21,7 @@ At the top of the file:
 title: "The Title of the Article"
 date: 2026-12-01
 tags: [linux, meditation]
+category: personal
 ---
 ```
 
@@ -29,6 +30,21 @@ tags: [linux, meditation]
   date, oldest first: the first thing ever written is Chapter I.
 - `tags` — a few words, in brackets, separated by commas. Tags get
   their own pages (`/tags/linux/`).
+- `category` — required, exactly one of `personal` or `academic`.
+  This is where the article appears in the frontend toggle
+  (Personal Blog | Academic Blog | Notes):
+  - `personal` → listed in `/blog/personal/`. Meditation,
+    transcendence, love, detox, life, Unix as a philosophy of life,
+    long personal things that come to mind to move forward.
+  - `academic` → listed in `/blog/academic/`. Code, science,
+    Linux, Unix technical/academic (not Unix as life philosophy).
+  - Hybrid article? Pick the dominant intent; it lives in one list.
+  - Missing or misspelled category: the build prints a warning and
+    the article appears in neither list. Its own page
+    (`/blog/my-new-article/`) still exists, but nobody finds it from
+    the toggle. There is no `/blog/` index page on purpose — it
+    returns 404; only `/blog/personal/`, `/blog/academic/` and each
+    article's own `/blog/<file-name>/` exist.
 
 ## 3. Write the article
 

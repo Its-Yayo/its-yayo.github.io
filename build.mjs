@@ -86,6 +86,12 @@ function loadArticles() {
       fs.readFileSync(path.join(dir, file), "utf-8"),
     );
     const slug = file.replace(/\.md$/, "");
+    if (!["personal", "academic"].includes(meta.category)) {
+      console.warn(
+        `warning: articles/${file} has no valid category (personal|academic); ` +
+          "it will not appear in Personal Blog or Academic Blog",
+      );
+    }
     posts.push({
       slug,
       title: meta.title || slug,
@@ -286,31 +292,19 @@ function blogRows(posts) {
     .join("\n");
 }
 
-function blogListPage(posts, category = null) {
-  const label = category === "personal" ? "Personal" : category === "academic" ? "Academic" : null;
-  const section = (cat, heading) => `<h2>${heading}</h2>
-<ol class="contents">
-${blogRows(posts.filter((p) => p.category === cat))}
-</ol>`;
-  const body = category
-    ? `${notesToggle(category)}
+function blogListPage(posts, category) {
+  const label = category === "personal" ? "Personal" : "Academic";
+  const body = `${notesToggle(category)}
 <h1>${label} Blog</h1>
 ${fleuron()}
 <ol class="contents">
 ${blogRows(posts.filter((p) => p.category === category))}
-</ol>`
-    : `${notesToggle("blog")}
-<h1>Contents</h1>
-${fleuron()}
-${section("personal", "Personal Blog")}
-${section("academic", "Academic Blog")}`;
+</ol>`;
   return layout({
-    title: label ? `${label} Blog` : "Blog",
-    current: "/blog/",
+    title: `${label} Blog`,
+    current: "/notes/",
     back: "/",
-    description: label
-      ? `The ${label.toLowerCase()} blog of Yayo's Mind.`
-      : "The blog of Yayo's Mind: personal and academic chapters, in order.",
+    description: `The ${label.toLowerCase()} blog of Yayo's Mind.`,
     body,
   });
 }
@@ -469,8 +463,8 @@ function chapterPage(post, prev, next) {
     : `<span></span>`;
   return layout({
     title: post.title,
-    current: "/blog/",
-    back: "/blog/",
+    current: "/notes/",
+    back: post.category ? `/blog/${post.category}/` : "/notes/",
     description: `${post.title} · Yayo's Mind.`,
     body: `<article class="chapter">
 <p class="page-label">${post.roman}</p>
@@ -501,8 +495,8 @@ function tagPage(tag, posts) {
     .join("\n");
   return layout({
     title: `Tag: ${tag}`,
-    current: "/blog/",
-    back: "/blog/",
+    current: "/notes/",
+    back: "/notes/",
     description: `Chapters of Yayo's Mind tagged ${tag}.`,
     body: `<h1>${escapeHtml(tag)}</h1>
 ${fleuron()}
@@ -661,7 +655,7 @@ ${groups}`,
 function notFoundPage() {
   return layout({
     title: "404",
-    current: "/blog/",
+    current: "/notes/",
     back: "/",
     description: "Oopsie woopsie, this page doesn't exist.",
     body: `<h1>404</h1>
@@ -744,11 +738,10 @@ function main() {
   fs.mkdirSync(DIST, { recursive: true });
 
   const notes = loadNotes();
-  const urls = ["/", "/about/", "/notes/", "/blog/", "/publications/", "/projects/", "/donate/", "/contact/"];
+  const urls = ["/", "/about/", "/notes/", "/publications/", "/projects/", "/donate/", "/contact/"];
 
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
-  write("blog/index.html", blogListPage(posts));
   write("blog/personal/index.html", blogListPage(posts, "personal"));
   write("blog/academic/index.html", blogListPage(posts, "academic"));
   urls.push("/blog/personal/", "/blog/academic/");
