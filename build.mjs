@@ -228,7 +228,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=notes3">
+<link rel="stylesheet" href="/style.css?v=notes4">
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -246,7 +246,7 @@ ${body}
 <p>&copy; ${year} Yayo</p>
 </footer>
 </div>
-<script src="/site.js?v=notes3" defer></script>
+<script src="/site.js?v=notes4" defer></script>
 </body>
 </html>
 `;
