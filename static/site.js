@@ -123,8 +123,12 @@ document.querySelectorAll("figure img").forEach((img) => {
     for (const star of stars) {
       const wave = 0.5 + 0.5 * Math.sin((now / star.period) * Math.PI * 2 + star.phase);
       const twinkle = 1 - star.depth + star.depth * wave;
-      /* Ink points on cream stay quieter than white points on dark. */
-      const alpha = star.peak * twinkle * (light ? 0.62 : 1);
+      /* Ink on cream needs more presence than white on dark to read at
+         all, so light mode lifts the faint end (gamma) and caps the
+         bright end: same dots, same twinkle, clearly marked ink. */
+      const alpha = light
+        ? Math.min(0.88, Math.pow(star.peak * twinkle, 0.65) * 0.95)
+        : star.peak * twinkle;
       if (light) {
         ctx.fillStyle = `rgba(33,30,26,${alpha.toFixed(3)})`;
       } else if (star.tint < 0.6) {
