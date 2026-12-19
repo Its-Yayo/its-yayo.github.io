@@ -181,7 +181,7 @@ function readJson(rel) {
 
 const NAV = [
   ["About", "/about/"],
-  ["Notes", "/notes/"],
+  ["Writings", "/notes/"],
   ["Publications", "/publications/"],
   ["Projects", "/projects/"],
   ["Donate", "/donate/"],
@@ -390,9 +390,9 @@ function notesToggle(active) {
   return `<nav class="notes-toggle" aria-label="Notes and blog">
 ${item("notes", "Notes", "/notes/")}
 <span class="notes-toggle-sep" aria-hidden="true">|</span>
-${item("personal", "Personal", "/blog/personal/")}
+${item("personal", "Personal Blog", "/blog/personal/")}
 <span class="notes-toggle-sep" aria-hidden="true">|</span>
-${item("academic", "Academic", "/blog/academic/")}
+${item("academic", "Academic Blog", "/blog/academic/")}
 </nav>`;
 }
 
@@ -430,8 +430,7 @@ function notePage(note) {
       description: excerpt,
       url: `${SITE_URL}/notes/${note.id}/`,
     },
-    body: `${notesToggle("notes")}
-${noteCard(note, { individual: true })}
+    body: `${noteCard(note, { individual: true })}
 <p class="notes-all"><a href="/notes/">&larr; All notes</a></p>`,
   });
 }

@@ -531,8 +531,10 @@ figcaption { margin-top: 0.6rem; font-size: 0.92rem; font-style: italic; color: 
 /* Notes: short public notes, calm social cards, share only. */
 .notes-toggle {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.9rem;
+  column-gap: 0.9rem;
+  row-gap: 0.45rem;
   margin: 0 0 2.2rem;
   font-family: var(--display);
   font-size: 1.05rem;
@@ -573,7 +575,7 @@ figcaption { margin-top: 0.6rem; font-size: 0.92rem; font-style: italic; color: 
 .note-head { margin: 0.1rem 0 0.35rem; font-size: 1.02rem; line-height: 1.45; }
 .note-name { font-weight: 700; color: var(--text); }
 .note-handle, .note-dot, .note-time { color: var(--muted); }
-.note-time { text-decoration: none; }
+.note-time { margin-left: 0.7rem; text-decoration: none; }
 .note-time:hover { color: var(--text); text-decoration: underline; }
 .note-text { font-family: var(--serif); font-size: 1.28rem; line-height: 1.65; color: var(--text); overflow-wrap: break-word; }
 .note-text p { margin: 0 0 0.7em; }
