@@ -6,7 +6,7 @@
       "items": [
         {
           "label": "Yayix",
-          "summary": "A toy terminal inspired by UNIX V7, running on a PDP-11/70 of 1979",
+          "summary": "A toy terminal inspired by [UNIX V7](https://en.wikipedia.org/wiki/Version_7_Unix), running on a PDP-11/70 of 1979",
           "clickHref": "/yayix/"
         },
         {
