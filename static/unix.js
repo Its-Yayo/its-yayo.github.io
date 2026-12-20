@@ -5,21 +5,21 @@ var term=document.getElementById("unix-term"); if(!term) return;
 var out=document.getElementById("unix-out");
 var buf="";
 var lineEl=document.getElementById("unix-line");
-var nextIno=2,epoch79=Date.UTC(1979,0,1,0,0,0);
-function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,owner:"root",mtime:epoch79,ino:nextIno++};}
-function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:"root",mtime:epoch79,ino:nextIno++};}
-function DEV(name){return{type:"c",content:"",mode:0o666,owner:"root",mtime:epoch79,ino:nextIno++,dev:name};}
+var nextIno=2,epoch79=Date.UTC(1979,0,1,0,0,0),curOwner="root";
+function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,owner:curOwner,mtime:epoch79,ino:nextIno++};}
+function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
+function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test"];
-var BUILTINS=["cd","pwd","echo"]; // these live in sh, the rest live in /bin
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask"];
+var BUILTINS=["cd","pwd","echo","set","umask"]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
- bin:bin(CMDS.filter(function(c){return c!=="cd";})), // cd has no file, it is sh itself
+ bin:bin(CMDS.filter(function(c){return BUILTINS.indexOf(c)<0;})), // builtins have no file, they are sh itself
  dev:D({console:DEV("0, 0"),tty:DEV("2, 0"),tty0:DEV("2, 0"),null:DEV("1, 3"),rk0:DEV("0, 0"),rk1:DEV("0, 1"),mt0:DEV("3, 0")}),
  etc:D({
-  passwd:F("root::0:0::/:/bin/sh\ndaemon::1:1::/:/bin/sh\nsys::2:2::/:/bin/sh\nbin::3:3::/bin:/bin/sh\nuucp::4:4::/usr/spool/uucppublic:/bin/sh\n"),
-  group:F("root::0:\nother::1:\nbin::3:\n"),
-  motd:F("a toy system, simulated. nothing here is real.\nman lists commands. reload to reboot.\n"),
+  passwd:F("root::0:0:the superuser:/:/bin/sh\ndaemon::1:1:system daemons:/:/bin/sh\nbin::2:2:binary owner:/bin:/bin/sh\nsys::3:3:system:/usr/sys:/bin/sh\nadm::4:4:accounting:/usr/adm:/bin/sh\nuucp::5:5:unix to unix copy:/usr/spool/uucppublic:/bin/sh\nnobody::32767:32767:unprivileged user:/nonexistent:/bin/sh\nyayo::1000:1000:Yayo:/usr/yayo:/bin/sh\n"),
+  group:F("root::0:\ndaemon::1:\nbin::2:\nsys::3:\nadm::4:\nuucp::5:\nyayo::1000:\n"),
+  motd:F("Copyright (c) 1979 Yayo\na toy system, simulated. nothing here is real.\nman lists commands. reload to reboot.\n"),
   rc:F("echo 'booting yayix'\ndate\n")
  }),
  tmp:D({}),
@@ -27,15 +27,21 @@ function freshFS(){return D({
   bin:bin(["cc","ld","as","ar","nroff","troff","lint","yacc","lex"]),
   lib:D({"libc.a":F("!<arch>\n",0o644)}),
   man:D({man1:D({ls:F("LS(1)\n\nls - list contents of directory\n"),ed:F("ED(1)\n\ned - text editor\n")})}),
-  spool:D({uucppublic:D({})}),
+  spool:D({uucppublic:D({}),mail:D({})}),
+  yayo:D({notes:F("observacion\npresencia\nintencion\ncalma\n")}),
+  adm:D({}),sys:D({}),
   src:D({README:F("small tools, sharp edges.\n")})
  }),
  "README":F("This is a simulation. No command leaves your browser.\nTry: ls -l /  |  cat /etc/motd  |  ed notes\n"),
  notes:F("observacion\npresencia\nintencion\ncalma\n")
 });}
 var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null;
-var lastStatus=0, nextPid=88, grepHit=false;
+(function(){var y=nodeAt("/usr/yayo");if(y){y.owner="yayo";y.children.notes.owner="yayo";}})();
+var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0","/"]];
 var env={HOME:"/",PATH:"/bin:/usr/bin",USER:"root",LOGNAME:"root",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
+function promptStr(){return env.USER==="root"?"# ":"$ ";}
+function users(){var n=nodeAt("/etc/passwd"),o={};if(!n||n.type!=="f")return o;n.content.split("\n").forEach(function(l){if(!l)return;var f=l.split(":");o[f[0]]={name:f[0],uid:+f[2],gid:+f[3],gecos:f[4],home:f[5],shell:f[6]};});return o;}
+function canWriteDir(n){return env.USER==="root"||n.owner===env.USER||(n.mode&0o002);}
 function parts(p){var a=(p&&p[0]==="/"?p:(cwd==="/"?"/"+(p||""):cwd+"/"+(p||""))).split("/"),o=[];a.forEach(function(x){if(!x||x===".")return;if(x==="..")o.pop();else o.push(x);});return o;}
 function pathOf(p){return "/"+parts(p).join("/");}
 function nodeAt(p){var a=parts(p),n=root;for(var i=0;i<a.length;i++){if(!n||n.type!=="d"||!(a[i] in n.children))return null;n=n.children[a[i]];}return n;}
@@ -46,7 +52,7 @@ function perm(n){var s=n.type==="d"?"d":(n.type==="c"?"c":"-"),m=n.mode;["r","w"
 function print(s){if(s===undefined||s==="")return;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();}
 function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
-function setPrompt(){lineEl.textContent=(ed||dead?"":"# ")+buf+"\u2588";scroll();}
+function setPrompt(){lineEl.textContent=(ed||dead?"":promptStr())+buf+"\u2588";scroll();}
 function expandVars(t){
  return t.replace(/\$\{(\w+)\}|\$(\w+|\?|\$|0)/g,function(m,a,b){
   var k=a||b;
@@ -141,7 +147,23 @@ var MAN={
  kill:"kill pid ...  send signal to process",
  test:"test expr  evaluate expression: -f -d -e -z -n, s1 = s2",
  help:"help  list commands",
- sync:"sync  flush buffers (simulated)"};
+ sync:"sync  flush buffers (simulated)",
+ cal:"CAL(1)\n\ncal [month] year\nprint a calendar. month 1-12, year 1-9999",
+ stty:"stty [modes]\nprint or set terminal modes: sane, echo, -echo, raw, -raw",
+ od:"OD(1)\n\nod [-bcdox] [file]\ndump file. -b bytes octal, -c chars, -d decimal, -o octal, -x hex",
+ strings:"strings [file ...]  print printable strings in a file",
+ sort:"SORT(1)\n\nsort [-rnu] [file ...]\nsort lines. -r reverse, -n numeric, -u unique",
+ uniq:"uniq [-cdu] [file]  report or omit repeated adjacent lines",
+ tee:"tee [-a] [file ...]  copy stdin to stdout and files. -a append",
+ diff:"diff file1 file2  normal-format differences. exit 1 if different",
+ find:"FIND(1)\n\nfind path ... [-name pattern] [-type f|d] [-print]\nwalk a file tree",
+ mount:"mount [device dir]  list mounted filesystems, or mount one",
+ wall:"wall  write a message to all terminals (reads stdin)",
+ mail:"mail [user]  read your mail, or send stdin to user",
+ passwd:"passwd [user]  change a password (simulated)",
+ su:"su [-] [user]  become another user. - sets HOME and directory",
+ expr:"EXPR(1)\n\nexpr arg ...\nevaluate: + - * / %, = != < <= > >=, length, substr, index, match",
+ umask:"umask [mask]  shell builtin: print or set file creation mask (octal)"};
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
  if(!argv.length)return stdin||"";
@@ -186,9 +208,9 @@ function runOne(argv,stdin){
  case "man":
   if(args.length>1)return usage("man [command]");
   if(!args.length)return "man: what manual page do you want?\n"+Object.keys(MAN).join(" ")+"\n";
-  return (MAN[args[0]]||("No manual entry for "+args[0]))+"\n";
+  return MAN[args[0]]?MAN[args[0]]+"\n\nYayix 1.0                    Copyright (c) 1979 Yayo\n":("No manual entry for "+args[0])+"\n";
  case "pwd":if(args.length)return usage("pwd");return cwd+"\n";
- case "whoami":if(args.length)return usage("whoami");return "root\n";
+ case "whoami":if(args.length)return usage("whoami");return env.USER+"\n";
  case "uname":{
   bad=badOpt("asnrvm","uname [-asnrvm]");if(bad)return bad;
   if(rest().length)return usage("uname [-asnrvm]");
@@ -261,8 +283,8 @@ function runOne(argv,stdin){
   if(!args.length)return usage(cmd+" file ...");
   var r2="";
   args.forEach(function(a){
-   if(cmd==="touch"){var ex=nodeAt(a);if(ex){ex.mtime=Date.now();return;}var p=parentOf(a);if(!p||!p.parent||p.parent.type!=="d")r2+=err(a+": no such file or directory");else{var nf=F("");nf.mtime=Date.now();p.parent.children[p.name]=nf;}}
-   else if(cmd==="mkdir"){if(nodeAt(a)){r2+=err(a+": file exists");return;}var p2=parentOf(a);if(!p2||!p2.parent||p2.parent.type!=="d")r2+=err(a+": no such file or directory");else{var nd=D({});nd.mtime=Date.now();p2.parent.children[p2.name]=nd;p2.parent.mtime=Date.now();}}
+   if(cmd==="touch"){var ex=nodeAt(a);if(ex){ex.mtime=Date.now();return;}var p=parentOf(a);if(!p||!p.parent||p.parent.type!=="d")r2+=err(a+": no such file or directory");else if(!canWriteDir(p.parent))r2+=err(a+": permission denied");else{var nf=F("",0o666&~umaskVal);nf.mtime=Date.now();p.parent.children[p.name]=nf;}}
+   else if(cmd==="mkdir"){if(nodeAt(a)){r2+=err(a+": file exists");return;}var p2=parentOf(a);if(!p2||!p2.parent||p2.parent.type!=="d")r2+=err(a+": no such file or directory");else if(!canWriteDir(p2.parent))r2+=err(a+": permission denied");else{var nd=D({},0o777&~umaskVal);nd.mtime=Date.now();p2.parent.children[p2.name]=nd;p2.parent.mtime=Date.now();}}
    else{var n=nodeAt(a);if(!n)r2+=err(a+": no such file or directory");else if(n.type!=="d")r2+=err(a+": not a directory");else if(Object.keys(n.children).length)r2+=err(a+": directory not empty");else{var p3=parentOf(a);delete p3.parent.children[p3.name];}}
   });return r2;}
  case "rm":{
@@ -274,7 +296,7 @@ function runOne(argv,stdin){
    if(pathOf(a)==="/"){if(fl2.indexOf("r")>=0){root=D({});cwd="/";dead=true;}else r5+=err("/: is a directory");return;}
    var n=nodeAt(a);if(!n){if(fl2.indexOf("f")<0)r5+=err(a+": no such file or directory");return;}
    if(n.type==="d"&&fl2.indexOf("r")<0){r5+=err(a+": is a directory");return;}
-   var p=parentOf(a);delete p.parent.children[p.name];
+   var p=parentOf(a);if(!canWriteDir(p.parent)){r5+=err(a+": permission denied");return;}delete p.parent.children[p.name];
   });return r5;}
  case "cp":case "mv":{
   bad=badOpt(cmd==="cp"?"r":"f",cmd+" file1 file2");if(bad)return bad;
@@ -282,6 +304,9 @@ function runOne(argv,stdin){
   if(srcs.length<2)return usage(cmd+" file1 file2");
   var dest=srcs[srcs.length-1],dn=nodeAt(dest),r6="";
   if(srcs.length>2&&!(dn&&dn.type==="d"))return err(dest+": not a directory");
+  if(pathOf(dest)==="/dev/null"||pathOf(dest)==="/dev/tty"||pathOf(dest)==="/dev/tty0"){
+   if(cmd==="mv")srcs.slice(0,-1).forEach(function(sp2){var q=parentOf(sp2);if(q&&q.parent)delete q.parent.children[q.name];});
+   return "";}
   srcs.slice(0,-1).forEach(function(srcPath){
    var src=nodeAt(srcPath);if(!src){r6+=err(srcPath+": no such file or directory");return;}
    if(pathOf(srcPath)===pathOf(dest)&&!(dn&&dn.type==="d")){r6+=err(srcPath+" and "+dest+" are identical");return;}
@@ -289,14 +314,14 @@ function runOne(argv,stdin){
    var dp;
    if(dn&&dn.type==="d")dp={parent:dn,name:srcPath.split("/").filter(Boolean).pop()};
    else{dp=parentOf(dest);if(!dp||!dp.parent||dp.parent.type!=="d"){r6+=err(dest+": no such file or directory");return;}}
-   dp.parent.children[dp.name]=clone(src);
+   if(src.type==="c"){var ef=F("");ef.mtime=Date.now();dp.parent.children[dp.name]=ef;}else if(!canWriteDir(dp.parent)){r6+=err(dest+": permission denied");return;}else dp.parent.children[dp.name]=clone(src);
    if(cmd==="mv"){var sp=parentOf(srcPath);if(sp&&sp.parent&&!(dp.parent===sp.parent&&dp.name===sp.name))delete sp.parent.children[sp.name];}
   });return r6;}
  case "chmod":{
   if(args.length<2)return usage("chmod mode file ...");
   var sym=args[0].match(/^([ugoa]*)([+-=])([rwx]+)$/);
   if(!/^[0-7]{3,4}$/.test(args[0])&&!sym)return err("bad mode: "+args[0]);
-  var r7="";args.slice(1).forEach(function(a){var n=nodeAt(a);if(!n){r7+=err(a+": no such file or directory");return;}
+  var r7="";args.slice(1).forEach(function(a){var n=nodeAt(a);if(!n){r7+=err(a+": no such file or directory");return;}if(env.USER!=="root"&&n.owner!==env.USER){r7+=err(a+": not owner");return;}
    if(!sym){n.mode=parseInt(args[0],8)&0o7777;return;}
    var who=sym[1]||"a",bits=0;
    sym[3].split("").forEach(function(c){bits|={r:4,w:2,x:1}[c];});
@@ -309,7 +334,7 @@ function runOne(argv,stdin){
  case "chown":{
   if(args.length<2)return usage("chown owner file ...");
   var own=args[0].split(/[:.]/)[0];
-  if(["root","daemon","sys","bin","uucp"].indexOf(own)<0)return err("unknown user: "+own);
+  if(!users()[own])return err("unknown user: "+own); if(env.USER!=="root")return err("not owner");
   var r8="";args.slice(1).forEach(function(a){var n=nodeAt(a);if(!n)r8+=err(a+": no such file or directory");else n.owner=own;});return r8;}
  case "du":{
   bad=badOpt("as","du [-as] [file ...]");if(bad)return bad;
@@ -372,10 +397,21 @@ function runOne(argv,stdin){
   bad=badOpt("","who");if(bad)return bad;
   if(args.length)return usage("who");
   var wd=new Date(),wm=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  return "root     tty0 "+wm[wd.getMonth()]+" "+String(wd.getDate()).padStart(2)+" "+String(wd.getHours()).padStart(2,"0")+":"+String(wd.getMinutes()).padStart(2,"0")+"\n";}
- case "env":case "set":{
-  if(args.length)return usage(cmd);
+  return (env.USER+"        ").slice(0,9)+"tty0 "+wm[wd.getMonth()]+" "+String(wd.getDate()).padStart(2)+" "+String(wd.getHours()).padStart(2,"0")+":"+String(wd.getMinutes()).padStart(2,"0")+"\n";}
+ case "set":{
+  if(args.length&&args[0]!=="--")return usage("set");
   return Object.keys(env).sort().map(function(k){return k+"="+env[k];}).join("\n")+"\n";}
+ case "env":{
+  var ei=0,saved={};
+  while(ei<args.length&&/^[A-Za-z_]\w*=/.test(args[ei])){
+   var kv=args[ei++].split("=");saved[kv[0]]=env[kv[0]];env[kv[0]]=kv.slice(1).join("=");}
+  if(ei>=args.length){
+   var eout=Object.keys(env).sort().map(function(k){return k+"="+env[k];}).join("\n")+"\n";
+   Object.keys(saved).forEach(function(k){if(saved[k]===undefined)delete env[k];else env[k]=saved[k];});
+   return eout;}
+  var eres=runOne(args.slice(ei),stdin);
+  Object.keys(saved).forEach(function(k){if(saved[k]===undefined)delete env[k];else env[k]=saved[k];});
+  return eres;}
  case "ln":{
   bad=badOpt("","ln file1 file2");if(bad)return bad;
   if(args.length!==2)return usage("ln file1 file2");
@@ -415,10 +451,279 @@ function runOne(argv,stdin){
    return ok?"":"__FAIL__";}
   if(ta.length===2&&ta[0]==="-z")return ta[1]===""?"":"__FAIL__";
   if(ta.length===2&&ta[0]==="-n")return ta[1]!==""?"":"__FAIL__";
+  if(ta.length===2&&["-r","-w","-x","-s"].indexOf(ta[0])>=0){var pn=nodeAt(ta[1]);
+   if(!pn)return "__FAIL__";
+   var bit=ta[0]==="-r"?4:ta[0]==="-w"?2:1;
+   if(ta[0]==="-s")return size(pn)>0?"":"__FAIL__";
+   return (env.USER==="root"||(pn.mode&(pn.owner===env.USER?bit<<6:bit)))&&pn.type!=="d"||(pn.mode&(pn.owner===env.USER?bit<<6:bit))?"":"__FAIL__";}
+  if(ta.length===3&&["-eq","-ne","-lt","-le","-gt","-ge"].indexOf(ta[1])>=0){
+   var a=+ta[0],b=+ta[2];
+   var ok2=ta[1]==="-eq"?a===b:ta[1]==="-ne"?a!==b:ta[1]==="-lt"?a<b:ta[1]==="-le"?a<=b:ta[1]==="-gt"?a>b:a>=b;
+   return ok2?"":"__FAIL__";}
   if(ta.length===3&&ta[1]==="=")return ta[0]===ta[2]?"":"__FAIL__";
   if(ta.length===3&&ta[1]==="!=")return ta[0]!==ta[2]?"":"__FAIL__";
   if(ta.length===1)return ta[0]!==""?"":"__FAIL__";
   return usage("test expr");}
+ case "cal":{
+  bad=badOpt("","cal [month] year");if(bad)return bad;
+  var now=new Date(),mo=null,yr=null;
+  if(args.length===1){yr=+args[0];}
+  else if(args.length===2){mo=+args[0];yr=+args[1];}
+  else if(!args.length){mo=now.getMonth()+1;yr=now.getFullYear();}
+  else return usage("cal [month] year");
+  if(!Number.isInteger(yr)||yr<1||yr>9999||(mo!==null&&(!Number.isInteger(mo)||mo<1||mo>12)))
+   return err("bad argument");
+  var mons=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  function monthCal(m,y){
+   var first=new Date(Date.UTC(y,m-1,1)).getUTCDay();
+   var days=new Date(Date.UTC(y,m,0)).getUTCDate();
+   var title=mons[m-1]+" "+y,pad=Math.max(0,Math.floor((20-title.length)/2));
+   var out=" ".repeat(pad)+title+"\nSu Mo Tu We Th Fr Sa\n",row="   ".repeat(first);
+   for(var d=1;d<=days;d++){
+    row+=String(d).padStart(2)+" ";
+    if((first+d)%7===0){out+=row.replace(/\s+$/,"")+"\n";row="";}
+   }
+   if(row.trim())out+=row.replace(/\s+$/,"")+"\n";
+   return out;
+  }
+  if(mo!==null)return monthCal(mo,yr);
+  var yout=" ".repeat(Math.max(0,Math.floor((20-String(yr).length)/2)))+yr+"\n\n";
+  for(var mm=1;mm<=12;mm++)yout+=monthCal(mm,yr)+"\n";
+  return yout;}
+ case "stty":{
+  if(!args.length)return "speed 9600 baud; erase = ^?; kill = ^U; intr = ^C\n";
+  var badS=args.filter(function(a){return ["sane","echo","-echo","raw","-raw","cooked","-cooked","9600","1200","300"].indexOf(a)<0;});
+  if(badS.length)return err(badS[0]+": unknown mode");
+  return "";}
+ case "od":{
+  bad=badOpt("bcdox","od [-bcdox] [file]");if(bad)return bad;
+  var of=rest();if(of.length>1)return usage("od [-bcdox] [file]");
+  var otext=stdin||"";
+  if(of[0]){var on=nodeAt(of[0]);if(!on)return err(of[0]+": no such file or directory");if(on.type==="d")return err(of[0]+": is a directory");otext=on.content;}
+  var mode=flags().replace(/-/g,"").slice(-1)||"o",bytes=[];
+  for(var bi=0;bi<otext.length;bi++)bytes.push(otext.charCodeAt(bi)&255);
+  var oout="";
+  for(var off=0;off<bytes.length;off+=16){
+   var chunk=bytes.slice(off,off+16),cells=[];
+   if(mode==="c")cells=chunk.map(function(b){return (b===10?"\\n":b===9?"\\t":b===0?"\\0":b>=32&&b<127?String.fromCharCode(b):String(b.toString(8).padStart(3,"0"))).padStart(4);});
+   else if(mode==="b")cells=chunk.map(function(b){return b.toString(8).padStart(3,"0");});
+   else for(var wi=0;wi<chunk.length;wi+=2){
+    var w=chunk[wi]|((chunk[wi+1]||0)<<8);
+    cells.push(mode==="x"?w.toString(16).padStart(4,"0"):mode==="d"?String(w).padStart(5):w.toString(8).padStart(6,"0"));
+   }
+   oout+=off.toString(8).padStart(7,"0")+" "+cells.join(" ")+"\n";
+  }
+  return oout+bytes.length.toString(8).padStart(7,"0")+"\n";}
+ case "strings":{
+  bad=badOpt("","strings [file ...]");if(bad)return bad;
+  var sfiles=rest(),sout="";
+  function scan(text){var found=text.match(/[\x20-\x7e]{4,}/g);return found?found.join("\n")+"\n":"";}
+  if(!sfiles.length)return scan(stdin||"");
+  sfiles.forEach(function(a){var n=nodeAt(a);if(!n)sout+=err(a+": no such file or directory");else if(n.type==="d")sout+=err(a+": is a directory");else sout+=scan(n.content);});
+  return sout;}
+ case "sort":{
+  bad=badOpt("rnu","sort [-rnu] [file ...]");if(bad)return bad;
+  var sf=flags(),sfiles2=rest(),stext=stdin||"",serr="";
+  if(sfiles2.length){stext="";sfiles2.forEach(function(a){var n=nodeAt(a);if(!n)serr+=err(a+": no such file or directory");else if(n.type==="d")serr+=err(a+": is a directory");else stext+=n.content;});}
+  var slines=linesOf(stext);
+  slines.sort(function(a,b){
+   if(sf.indexOf("n")>=0){var d=(parseFloat(a)||0)-(parseFloat(b)||0);if(d)return d;}
+   return a<b?-1:a>b?1:0;});
+  if(sf.indexOf("r")>=0)slines.reverse();
+  if(sf.indexOf("u")>=0)slines=slines.filter(function(l,i){return i===0||l!==slines[i-1];});
+  return serr+(slines.length?slines.join("\n")+"\n":"");}
+ case "uniq":{
+  bad=badOpt("cdu","uniq [-cdu] [file]");if(bad)return bad;
+  var uf=rest();if(uf.length>1)return usage("uniq [-cdu] [file]");
+  var utext=stdin||"";
+  if(uf[0]){var un=nodeAt(uf[0]);if(!un)return err(uf[0]+": no such file or directory");if(un.type==="d")return err(uf[0]+": is a directory");utext=un.content;}
+  var ul=linesOf(utext),uout="",fl3=flags();
+  for(var ui=0;ui<ul.length;){
+   var uj=ui;while(uj<ul.length&&ul[uj]===ul[ui])uj++;
+   var cnt=uj-ui;
+   if(fl3.indexOf("d")<0||cnt>1)
+    if(fl3.indexOf("u")<0||cnt===1)
+     uout+=(fl3.indexOf("c")>=0?String(cnt).padStart(4)+" ":"")+ul[ui]+"\n";
+   ui=uj;
+  }
+  return uout;}
+ case "tee":{
+  bad=badOpt("a","tee [-a] [file ...]");if(bad)return bad;
+  var tdata=stdin||"",terr="";
+  rest().forEach(function(a){
+   if(pathOf(a)==="/dev/null")return;
+   if(pathOf(a)==="/dev/tty"||pathOf(a)==="/dev/tty0")return;
+   var ex=nodeAt(a);
+   if(ex&&ex.type==="d"){terr+=err(a+": is a directory");return;}
+   var pp2=parentOf(a);
+   if(!pp2||!pp2.parent||pp2.parent.type!=="d"||!canWriteDir(pp2.parent)){terr+=err(a+": cannot create");return;}
+   if(flags().indexOf("a")>=0&&ex&&ex.type==="f"){ex.content+=tdata;ex.mtime=Date.now();}
+   else{var tn=F(tdata);tn.mtime=Date.now();if(ex)tn.mode=ex.mode;pp2.parent.children[pp2.name]=tn;}
+  });
+  return terr+tdata;}
+ case "diff":{
+  bad=badOpt("","diff file1 file2");if(bad)return bad;
+  if(args.length!==2)return usage("diff file1 file2");
+  function dtext(a){if(a==="-")return stdin||"";var n=nodeAt(a);return n&&n.type==="f"?n.content:null;}
+  var d1=dtext(args[0]),d2=dtext(args[1]);
+  if(d1===null)return err(args[0]+": no such file or directory");
+  if(d2===null)return err(args[1]+": no such file or directory");
+  var A=linesOf(d1),B=linesOf(d2),n1=A.length,n2=B.length;
+  var dp=[];for(var di2=0;di2<=n1;di2++){dp.push(new Array(n2+1).fill(0));}
+  for(var x=n1-1;x>=0;x--)for(var y=n2-1;y>=0;y--)
+   dp[x][y]=A[x]===B[y]?dp[x+1][y+1]+1:Math.max(dp[x+1][y],dp[x][y+1]);
+  var ops=[],ix=0,iy=0;
+  while(ix<n1&&iy<n2){
+   if(A[ix]===B[iy]){ops.push([" ",ix,iy]);ix++;iy++;}
+   else if(dp[ix+1][iy]>=dp[ix][iy+1]){ops.push(["-",ix,iy]);ix++;}
+   else{ops.push(["+",ix,iy]);iy++;}
+  }
+  while(ix<n1){ops.push(["-",ix,iy]);ix++;}
+  while(iy<n2){ops.push(["+",ix,iy]);iy++;}
+  var dout="",oi=0;
+  function rng(a,b){return a===b?String(a):a+","+b;}
+  while(oi<ops.length){
+   if(ops[oi][0]===" "){oi++;continue;}
+   var dels=[],adds=[];
+   while(oi<ops.length&&ops[oi][0]!==" "){
+    if(ops[oi][0]==="-")dels.push(ops[oi][1]);else adds.push(ops[oi][2]);oi++;}
+   var la=dels.length?dels[0]+1:(adds.length?ops[oi-1][1]:0);
+   var lb=adds.length?adds[0]+1:(dels.length?ops[oi-1][2]:0);
+   if(dels.length&&adds.length)dout+=rng(dels[0]+1,dels[dels.length-1]+1)+"c"+rng(adds[0]+1,adds[adds.length-1]+1)+"\n";
+   else if(dels.length)dout+=rng(dels[0]+1,dels[dels.length-1]+1)+"d"+lb+"\n";
+   else dout+=la+"a"+rng(adds[0]+1,adds[adds.length-1]+1)+"\n";
+   dels.forEach(function(i){dout+="< "+A[i]+"\n";});
+   if(dels.length&&adds.length)dout+="---\n";
+   adds.forEach(function(i){dout+="> "+B[i]+"\n";});
+  }
+  if(dout)lastStatus=1;
+  return dout;}
+ case "find":{
+  if(!args.length)return usage("find path ... [-name pattern] [-type f|d] [-print]");
+  var roots=[],namePat=null,typeW=null,fi=0;
+  while(fi<args.length&&args[fi][0]!=="-")roots.push(args[fi++]);
+  if(!roots.length)return usage("find path ... [-name pattern] [-type f|d] [-print]");
+  for(;fi<args.length;fi++){
+   if(args[fi]==="-name"&&fi+1<args.length)namePat=args[++fi];
+   else if(args[fi]==="-type"&&fi+1<args.length&&(args[fi+1]==="f"||args[fi+1]==="d"))typeW=args[++fi];
+   else if(args[fi]==="-print"){}
+   else return err("bad option: "+args[fi]);
+  }
+  var fre=namePat?new RegExp("^"+namePat.replace(/[.+^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*").replace(/\?/g,".")+"$"):null;
+  var fout="";
+  function fwalk(path,node){
+   var base=path==="/" ?"/":path.split("/").pop();
+   if((!fre||fre.test(base))&&(!typeW||node.type===typeW))fout+=path+"\n";
+   if(node.type==="d")Object.keys(node.children).sort().forEach(function(k){
+    fwalk(path==="/" ?"/"+k:path+"/"+k,node.children[k]);});
+  }
+  roots.forEach(function(r){
+   var n=nodeAt(r);if(!n){fout+=err(r+": no such file or directory");return;}
+   fwalk(pathOf(r),n);});
+  return fout;}
+ case "mount":{
+  bad=badOpt("","mount [device dir]");if(bad)return bad;
+  if(!args.length)return mounts.map(function(m){return m[0]+" on "+m[1]+"\n";}).join("");
+  if(args.length!==2)return usage("mount [device dir]");
+  if(env.USER!=="root")return err("must be superuser");
+  var dev=nodeAt(args[0]),dir=nodeAt(args[1]);
+  if(!dev)return err(args[0]+": no such file or directory");
+  if(dev.type!=="c")return err(args[0]+": not a block device");
+  if(!dir)return err(args[1]+": no such file or directory");
+  if(dir.type!=="d")return err(args[1]+": not a directory");
+  if(mounts.some(function(m){return m[1]===pathOf(args[1]);}))return err(args[1]+": already mounted");
+  mounts.push([pathOf(args[0]),pathOf(args[1])]);return "";}
+ case "wall":{
+  var wmsg=args.length?args.join(" ")+"\n":(stdin||"");
+  if(!wmsg)return usage("wall");
+  return "\nBroadcast message from "+env.USER+" (tty0) ...\n\n"+wmsg;}
+ case "mail":{
+  bad=badOpt("","mail [user]");if(bad)return bad;
+  if(args.length>1)return usage("mail [user]");
+  var spool=nodeAt("/usr/spool/mail");
+  if(args.length){
+   if(!users()[args[0]])return err(args[0]+": no such user");
+   var body=stdin||"";
+   if(spool){var mf=spool.children[args[0]];
+    var entry="From "+env.USER+" "+new Date().toDateString()+"\n"+(body||"(no message)")+"\n";
+    if(mf)mf.content+=entry;else spool.children[args[0]]=F(entry,0o600);}
+   return "";
+  }
+  var mine=spool&&spool.children[env.USER];
+  if(!mine||!mine.content)return "No mail.\n";
+  var mtext=mine.content;mine.content="";return mtext;}
+ case "passwd":{
+  bad=badOpt("","passwd [user]");if(bad)return bad;
+  if(args.length>1)return usage("passwd [user]");
+  var who2=args[0]||env.USER;
+  if(!users()[who2])return err(who2+": no such user");
+  if(env.USER!=="root"&&who2!==env.USER)return err("permission denied");
+  return "Changing password for "+who2+".\nPassword changed.\n";}
+ case "su":{
+  var suArgs=args.slice(),login=false;
+  if(suArgs[0]==="-"){login=true;suArgs=suArgs.slice(1);}
+  if(suArgs.length>1)return usage("su [-] [user]");
+  var target=suArgs[0]||"root",u=users()[target];
+  if(!u)return err(target+": no such user");
+  env.USER=target;env.LOGNAME=target;curOwner=target;
+  if(login){env.HOME=u.home;env.SHELL=u.shell;
+   if(nodeAt(u.home)&&nodeAt(u.home).type==="d"){oldcwd=cwd;cwd=pathOf(u.home);env.PWD=cwd;}}
+  return "";}
+ case "umask":{
+  if(args.length>1)return usage("umask [mask]");
+  if(!args.length)return "0"+umaskVal.toString(8).padStart(3,"0")+"\n";
+  if(!/^[0-7]{1,4}$/.test(args[0]))return err("bad mask: "+args[0]);
+  umaskVal=parseInt(args[0],8)&0o777;return "";}
+ case "expr":{
+  if(!args.length)return usage("expr arg ...");
+  var toks=args.slice(),pos=0;
+  function peek(){return toks[pos];}
+  function isNum(v){return /^-?\d+$/.test(String(v));}
+  function primary(){
+   var t=toks[pos++];
+   if(t==="("){var v=compare();if(peek()===")")pos++;return v;}
+   if(t==="length")return String(primary()).length;
+   if(t==="substr"){var s=String(primary()),a=+primary(),b=+primary();return s.substr(Math.max(0,a-1),b);}
+   if(t==="index"){var s2=String(primary()),set=String(primary());
+    for(var i=0;i<s2.length;i++)if(set.indexOf(s2[i])>=0)return i+1;return 0;}
+   if(t==="match"){var s3=String(primary()),re2;
+    try{re2=new RegExp("^("+primary()+")");}catch(e){return 0;}
+    var m3=s3.match(re2);return m3?m3[1].length:0;}
+   return t;
+  }
+  function term(){
+   var v=primary();
+   while(["*","/","%"].indexOf(peek())>=0){
+    var op=toks[pos++],r=primary();
+    if(op==="*")v=(+v)*(+r);
+    else if(+r===0){v=0;}
+    else v=op==="/"?Math.trunc((+v)/(+r)):(+v)%(+r);
+   }
+   return v;
+  }
+  function arith(){
+   var v=term();
+   while(peek()==="+"||peek()==="-"){
+    var op=toks[pos++],r=term();
+    v=op==="+"?(+v)+(+r):(+v)-(+r);
+   }
+   return v;
+  }
+  function compare(){
+   var v=arith();
+   while(["=","!=","<","<=",">",">="].indexOf(peek())>=0){
+    var op=toks[pos++],r=arith(),res;
+    if(isNum(v)&&isNum(r)){v=+v;r=+r;}
+    else{v=String(v);r=String(r);}
+    res=op==="="?v===r:op==="!="?v!==r:op==="<"?v<r:op==="<="?v<=r:op===">"?v>r:v>=r;
+    v=res?1:0;
+   }
+   return v;
+  }
+  var val=compare();
+  if(pos<toks.length)return err("syntax error");
+  if(val===0||val==="0"||val==="")lastStatus=1;
+  return String(val)+"\n";}
  case "ed":
   bad=badOpt("","ed [file]");if(bad)return bad;
   if(args.length>1)return usage("ed [file]");
@@ -476,7 +781,7 @@ function execOne(line){
   }
   var res=runOne(argv,data);
   if(res.indexOf("__ED__")===0)return res;
-  lastStatus=statusOf(res,argv[0]);
+  var prevStatus=lastStatus;lastStatus=statusOf(res,argv[0]);if((argv[0]==="diff"||argv[0]==="expr")&&prevStatus===1)lastStatus=1;
   data=res==="__FAIL__"?"":res;
  }
  if(redir){
@@ -586,7 +891,8 @@ function edCmd(line){
   print(String(rn.content.length));return;}
  if(cmd==="w"){
   var file=arg||ed.file;if(!file){fail("no file");return;}
-  var p=parentOf(file);if(!p||!p.parent||p.parent.type!=="d"){fail("cannot create file");return;}
+  if(pathOf(file)==="/dev/null"){ed.dirty=false;print(String(ed.lines.join("\n").length));return;}
+  var p=parentOf(file);if(!p||!p.parent||p.parent.type!=="d"||!canWriteDir(p.parent)){fail("cannot create file");return;}
   var content=ed.lines.join("\n")+(ed.lines.length?"\n":"");
   var wf=F(content);wf.mtime=Date.now();p.parent.children[p.name]=wf;
   ed.file=file;ed.dirty=false;print(String(content.length));return;}
@@ -595,7 +901,7 @@ function edCmd(line){
 }
 function submit(){
  var line=buf;buf="";setPrompt();
- print((ed?"":"# ")+line);
+ print((ed?"":promptStr())+line);
  if(ed){edCmd(line);setPrompt();return;}
  if(line.trim()){history.push(line);hpos=history.length;}
  if(!line.trim()){setPrompt();return;}
@@ -613,7 +919,7 @@ term.addEventListener("keydown",function(e){
  if(e.isComposing||e.key==="Unidentified")return;
  if(e.ctrlKey||e.metaKey){
   var k=e.key.toLowerCase();
-  if(k==="c"){e.preventDefault();print((ed?"":"# ")+buf+"^C");buf="";if(ed)ed.mode=null;setPrompt();}
+  if(k==="c"){e.preventDefault();print((ed?"":promptStr())+buf+"^C");buf="";if(ed)ed.mode=null;setPrompt();}
   else if(k==="l"){e.preventDefault();clearScreen();setPrompt();}
   else if(k==="u"){e.preventDefault();buf="";setPrompt();}
   return;
@@ -639,6 +945,7 @@ term.addEventListener("paste",function(e){
 });
 term.addEventListener("click",focusTerm);
 print("yayix 1.0 -- a small system, simulated");
+print("Copyright (c) 1979 Yayo. All rights reserved.");
 print("cpu0: pdp-11/70, 64k core, fpu");
 print("rk0: 2.5m disk, root on /dev/rk0");
 print("rk1: 2.5m disk, not mounted");
@@ -648,5 +955,5 @@ print("login: root");
 var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
 setPrompt();
 if(!coarse)focusTerm();
-window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},isDead:function(){return dead;}};
+window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;}};
 })();
