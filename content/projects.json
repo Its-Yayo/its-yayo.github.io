@@ -6,20 +6,25 @@
       "items": [
         {
           "label": "Yayix",
+          "summary": "A toy terminal inspired by [UNIX V7](https://en.wikipedia.org/wiki/Version_7_Unix), running on a PDP-11/70 of 1979",
           "clickHref": "/yayix/"
         },
         {
-          "label": "Still"
+          "label": "Still",
+          "summary": "It is on early alpha, not launched yet."
         },
         {
           "label": "Ramskit",
+          "summary": "A small command-line tool to encrypt and decrypt, written in Python.",
           "sourceHref": "https://github.com/Its-Yayo/Ramskit"
         },
         {
-          "label": "BioDatos"
+          "label": "BioDatos",
+          "summary": "A private, local encyclopedia of emotions and Ives products, built for my mom. She holds the information; it is for a few people."
         },
         {
           "label": "Yayo's Mind",
+          "summary": "This site. Where I think in public, slowly, without social media.",
           "href": "/"
         }
       ]
@@ -28,10 +33,12 @@
       "title": "Ideas",
       "items": [
         {
-          "label": "pity"
+          "label": "pity",
+          "summary": "Process introspection tool, yeahhh. A small C tool for Linux to inspect /proc/<pid>: RSS, VMS, heap, stack, visual debugging, snapshots."
         },
         {
-          "label": "Math exercises"
+          "label": "Math exercises",
+          "summary": "A public repository of math exercises done by hand, for myself and for anyone they may help."
         }
       ]
     }
