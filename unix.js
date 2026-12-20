@@ -19,7 +19,7 @@ function freshFS(){return D({
  etc:D({
   passwd:F("root::0:0:the superuser:/:/bin/sh\ndaemon::1:1:system daemons:/:/bin/sh\nbin::2:2:binary owner:/bin:/bin/sh\nsys::3:3:system:/usr/sys:/bin/sh\nadm::4:4:accounting:/usr/adm:/bin/sh\nuucp::5:5:unix to unix copy:/usr/spool/uucppublic:/bin/sh\nnobody::32767:32767:unprivileged user:/nonexistent:/bin/sh\nyayo::1000:1000:Yayo:/usr/yayo:/bin/sh\n"),
   group:F("root::0:\ndaemon::1:\nbin::2:\nsys::3:\nadm::4:\nuucp::5:\nyayo::1000:\n"),
-  motd:F("Copyright (c) 1979 Yayo\na toy system, simulated. nothing here is real.\nman lists commands. reload to reboot.\n"),
+  motd:F("a toy system, simulated. nothing here is real.\nman lists commands. reload to reboot.\n"),
   rc:F("echo 'booting yayix'\ndate\n")
  }),
  tmp:D({}),
@@ -208,7 +208,7 @@ function runOne(argv,stdin){
  case "man":
   if(args.length>1)return usage("man [command]");
   if(!args.length)return "man: what manual page do you want?\n"+Object.keys(MAN).join(" ")+"\n";
-  return MAN[args[0]]?MAN[args[0]]+"\n\nYayix 1.0                    Copyright (c) 1979 Yayo\n":("No manual entry for "+args[0])+"\n";
+  return MAN[args[0]]?MAN[args[0]]+"\n":("No manual entry for "+args[0])+"\n";
  case "pwd":if(args.length)return usage("pwd");return cwd+"\n";
  case "whoami":if(args.length)return usage("whoami");return env.USER+"\n";
  case "uname":{
@@ -945,7 +945,6 @@ term.addEventListener("paste",function(e){
 });
 term.addEventListener("click",focusTerm);
 print("yayix 1.0 -- a small system, simulated");
-print("Copyright (c) 1979 Yayo. All rights reserved.");
 print("cpu0: pdp-11/70, 64k core, fpu");
 print("rk0: 2.5m disk, root on /dev/rk0");
 print("rk1: 2.5m disk, not mounted");
