@@ -10,7 +10,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","sl"];
 var BUILTINS=["cd","pwd","echo","set","umask"]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -163,7 +163,8 @@ var MAN={
  passwd:"passwd [user]  change a password (simulated)",
  su:"su [-] [user]  become another user. - sets HOME and directory",
  expr:"EXPR(1)\n\nexpr arg ...\nevaluate: + - * / %, = != < <= > >=, length, substr, index, match",
- umask:"umask [mask]  shell builtin: print or set file creation mask (octal)"};
+ umask:"umask [mask]  shell builtin: print or set file creation mask (octal)",
+ sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
  if(!argv.length)return stdin||"";
@@ -228,6 +229,10 @@ function runOne(argv,stdin){
   var tz="";try{tz=new Intl.DateTimeFormat("en-US",{timeZoneName:"short"}).formatToParts(d).find(function(x){return x.type==="timeZoneName";}).value;}catch(e){}
   return days[d.getDay()]+" "+mons[d.getMonth()]+" "+String(d.getDate()).padStart(2)+" "+pad2(d.getHours())+":"+pad2(d.getMinutes())+":"+pad2(d.getSeconds())+(tz?" "+tz:"")+" "+d.getFullYear()+"\n";}
  case "clear":if(args.length)return usage("clear");clearScreen();return "";
+ case "sl":{
+  bad=badOpt("alFe","sl [-alFe]");if(bad)return bad;
+  if(rest().length)return usage("sl [-alFe]");
+  return "__SL__"+flags();}
  case "sync":case "true":case "false":return "";
  case "echo":{
   var nl="\n";if(args[0]==="-n"){nl="";args=args.slice(1);}
@@ -780,7 +785,7 @@ function execOne(line){
    argv=["test"].concat(argv.slice(1,-1));
   }
   var res=runOne(argv,data);
-  if(res.indexOf("__ED__")===0)return res;
+  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0)return res;
   var prevStatus=lastStatus;lastStatus=statusOf(res,argv[0]);if((argv[0]==="diff"||argv[0]==="expr")&&prevStatus===1)lastStatus=1;
   data=res==="__FAIL__"?"":res;
  }
@@ -819,7 +824,7 @@ function exec(line){
   if(assign){env[assign[1]]=expandVars(assign[2].replace(/^["']|["']$/g,""));lastStatus=0;continue;}
   if(parts[j].bg)outAll+=(nextPid++)+"\n";
   var res=execOne(text);
-  if(res.indexOf("__ED__")===0)return outAll+res;
+  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0)return outAll+res;
   outAll+=res;
  }
  return outAll;
@@ -843,6 +848,7 @@ function edCmd(line){
  }
  if(line[0]==="!"){
   var res=exec(line.slice(1));
+  if(res.indexOf("__SL__")>=0)res="sl: not in ed\n";
   if(res)print(res);
   print("!");return;
  }
@@ -899,6 +905,65 @@ function edCmd(line){
  if(cmd==="e"){startEd(arg);return;}
  fail("unknown command");
 }
+// sl, the classic typo
+var slTimer=null,slEl=null;
+function slArt(tick,f){
+ if(f.indexOf("l")>=0)return [
+  tick%2?"   O  o":"    o  O",
+  "  _  ___",
+  " |_|___|__",
+  " | yayix  |",
+  "  O  O  O"];
+ var a=[
+  tick%2?"          O   o    O":"             o   O    o",
+  tick%2?"       o":"          o",
+  "     _   ____   ____________   __________",
+  "    | | /    / |            | |          |",
+  "  __|_|/  o   /|   yayix    |-|   coal   |",
+  " |________________________________________|",
+  "   O   O     O     O     O     O     O"];
+ if(f.indexOf("a")>=0)a.push("    o/    o/     help!      o/");
+ return a;
+}
+function slFrame(x,cols,tick,f){
+ f=f||"";
+ var art=slArt(tick,f),lines=art.map(function(line){
+  var t=x>=0?(" ".repeat(x)+line):line.slice(-x);
+  return t.slice(0,cols);
+ });
+ if(f.indexOf("F")>=0){ // it flies, a little
+  var up=Math.max(0,Math.min(3,Math.floor((cols-x)/18)));
+  while(lines.length<art.length+3)lines.unshift("");
+  for(var i=0;i<up;i++){lines.shift();lines.push("");}
+ }
+ return lines;
+}
+function stopSl(hit){
+ if(slTimer)clearInterval(slTimer);
+ slTimer=null;
+ if(slEl&&slEl.parentNode)slEl.parentNode.removeChild(slEl);
+ slEl=null;
+ if(hit)print("^C");
+ setPrompt();
+}
+function startSl(f){
+ var fs=16;try{fs=parseFloat(getComputedStyle(term).fontSize)||16;}catch(e){}
+ var cols=Math.max(32,Math.min(88,Math.floor(((term.clientWidth||640)-38)/(fs*0.6))));
+ var art=slArt(0,f),w=Math.max.apply(null,art.map(function(l){return l.length;}));
+ var x=cols-4,tick=0; // nose first
+ slEl=document.createElement("div");
+ slEl.style.whiteSpace="pre";slEl.style.overflow="hidden";
+ out.appendChild(slEl);
+ lineEl.textContent="";
+ function draw(){slEl.textContent=slFrame(x,cols,tick,f).join("\n");term.scrollTop=term.scrollHeight;}
+ draw();
+ slTimer=setInterval(function(){
+  x-=2;tick++;
+  if(x<-w){stopSl(false);return;}
+  draw();
+ },65);
+}
+
 function submit(){
  var line=buf;buf="";setPrompt();
  print((ed?"":promptStr())+line);
@@ -907,6 +972,8 @@ function submit(){
  if(!line.trim()){setPrompt();return;}
  var res;try{res=exec(line);}catch(e){res="sh: internal error\n";}
  if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
+ var sli=res.indexOf("__SL__");
+ if(sli>=0){if(sli>0)print(res.slice(0,sli));startSl(res.slice(sli+6));return;}
  if(res)print(res);
  if(dead&&root&&Object.keys(root.children).length===0)print("sh: /bin/sh: not found\n(reload to reboot)");
  setPrompt();
@@ -916,6 +983,7 @@ var coarse=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
 if(!coarse)lineEl.removeAttribute("contenteditable");
 function focusTerm(){var t=coarse?lineEl:term;try{t.focus({preventScroll:true});}catch(e){t.focus();}}
 term.addEventListener("keydown",function(e){
+ if(slTimer){e.preventDefault();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="c")stopSl(true);return;}
  if(e.isComposing||e.key==="Unidentified")return;
  if(e.ctrlKey||e.metaKey){
   var k=e.key.toLowerCase();
@@ -934,12 +1002,14 @@ term.addEventListener("keydown",function(e){
 // mobile keyboards that skip keydown
 lineEl.addEventListener("beforeinput",function(e){
  e.preventDefault();
+ if(slTimer)return;
  if(e.inputType==="insertText"&&e.data){buf+=e.data;setPrompt();}
  else if(e.inputType==="deleteContentBackward"){buf=buf.slice(0,-1);setPrompt();}
  else if(e.inputType==="insertParagraph"||e.inputType==="insertLineBreak"){submit();}
 });
 term.addEventListener("paste",function(e){
  e.preventDefault();
+ if(slTimer)return;
  var t=(e.clipboardData||window.clipboardData).getData("text");
  buf+=t.replace(/[\r\n]+/g," ");setPrompt();
 });
@@ -954,5 +1024,5 @@ print("login: root");
 var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
 setPrompt();
 if(!coarse)focusTerm();
-window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;}};
+window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;}};
 })();

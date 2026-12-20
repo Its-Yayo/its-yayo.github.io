@@ -639,7 +639,7 @@ function unixPage() {
 <h1>Yayix</h1>
 ${fleuron()}
 <div class="unix-term" id="unix-term" tabindex="0" role="application" aria-label="Yayix, simulated terminal" data-bwignore="true"><div class="unix-out" id="unix-out" aria-live="polite"></div><div class="unix-inputline" id="unix-line" contenteditable="true" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" data-bwignore="true" aria-label="Yayix terminal"># █</div></div>
-<script src="/unix.js?v=13" defer></script>`,
+<script src="/unix.js?v=14" defer></script>`,
   });
 }
 
