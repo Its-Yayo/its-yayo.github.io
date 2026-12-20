@@ -5,7 +5,6 @@ var term=document.getElementById("unix-term"); if(!term) return;
 var out=document.getElementById("unix-out");
 var buf="";
 var lineEl=document.getElementById("unix-line");
-var promptEl=document.getElementById("unix-prompt");
 var nextIno=2,epoch79=Date.UTC(1979,0,1,0,0,0);
 function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,owner:"root",mtime:epoch79,ino:nextIno++};}
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:"root",mtime:epoch79,ino:nextIno++};}
@@ -46,7 +45,7 @@ function perm(n){var s=n.type==="d"?"d":(n.type==="c"?"c":"-"),m=n.mode;["r","w"
 function print(s){if(s===undefined||s==="")return;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();}
 function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
-function setPrompt(){promptEl.textContent=ed?"":(dead?"":"# ");lineEl.textContent=buf;scroll();}
+function setPrompt(){lineEl.textContent=(ed||dead?"":"# ")+buf+"\u2588";scroll();}
 function expandVars(t){
  return t.replace(/\$\{(\w+)\}|\$(\w+|\?|\$|0)/g,function(m,a,b){
   var k=a||b;
@@ -588,7 +587,9 @@ function submit(){
  setPrompt();
 }
 // keys, no input element (password managers kept grabbing it)
-function focusTerm(){try{lineEl.focus({preventScroll:true});}catch(e){lineEl.focus();}}
+var coarse=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
+if(!coarse)lineEl.removeAttribute("contenteditable");
+function focusTerm(){var t=coarse?lineEl:term;try{t.focus({preventScroll:true});}catch(e){t.focus();}}
 term.addEventListener("keydown",function(e){
  if(e.isComposing||e.key==="Unidentified")return;
  if(e.ctrlKey||e.metaKey){
@@ -627,6 +628,6 @@ print("tty0: console, 9600 baud");
 print("login: root");
 var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
 setPrompt();
-if(window.matchMedia&&window.matchMedia("(pointer:fine)").matches)focusTerm();
+if(!coarse)focusTerm();
 window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},isDead:function(){return dead;}};
 })();
