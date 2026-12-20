@@ -1,16 +1,16 @@
-// fake unix, all in memory
+// yayix, all in memory
 (function(){
 "use strict";
 var term=document.getElementById("unix-term"); if(!term) return;
 var out=document.getElementById("unix-out");
-var input=document.getElementById("unix-input");
+var input=document.getElementById("yayix-term");
 var lineEl=document.getElementById("unix-line");
 var promptEl=document.getElementById("unix-prompt");
 function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,owner:"root",mtime:"Jan  1  1979"};}
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:"root",mtime:"Jan  1  1979"};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:"root",mtime:"Jan  1  1979",dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","exit","logout","help","lsblk","sync","true","false"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false"];
 // fake fs
 function freshFS(){return D({
  bin:bin(CMDS),
@@ -18,8 +18,8 @@ function freshFS(){return D({
  etc:D({
   passwd:F("root::0:0::/:/bin/sh\ndaemon::1:1::/:/bin/sh\nsys::2:2::/:/bin/sh\nbin::3:3::/bin:/bin/sh\nuucp::4:4::/usr/spool/uucppublic:/bin/sh\n"),
   group:F("root::0:\nother::1:\nbin::3:\n"),
-  motd:F("Welcome to Yayo's Mind UNIX.\nA simulated PDP-11, circa 1979. Nothing here is real.\nType man for commands. Reload to reboot.\n"),
-  rc:F("echo 'booting simulated unix'\ndate\n")
+  motd:F("Welcome to Yayix.\nA simulated PDP-11/70, circa 1979. Nothing here is real.\nType man for commands. Reload to reboot.\n"),
+  rc:F("echo 'booting yayix'\ndate\n")
  }),
  tmp:D({}),
  usr:D({
@@ -41,7 +41,8 @@ function clone(n){return JSON.parse(JSON.stringify(n));}
 function size(n){if(n.type==="f")return n.content.length;if(n.type==="d")return 512;return 0;}
 function perm(n){var s=n.type==="d"?"d":(n.type==="c"?"c":"-"),m=n.mode;["r","w","x"].forEach(function(c,i){});for(var i=8;i>=0;i--){s+=(m>>i&1)?"rwxrwxrwx"[8-i]:"-";}return s;}
 function print(s){if(s===undefined||s==="")return;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();}
-function scroll(){term.scrollTop=term.scrollHeight;}
+function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
+function clearScreen(){out.innerHTML="";term.scrollTop=0;}
 function setPrompt(){promptEl.textContent=ed?"":(dead?"":"# ");lineEl.textContent=input.value;scroll();}
 function tokenize(s){var o=[],cur="",q=null;for(var i=0;i<s.length;i++){var c=s[i];if(q){if(c===q)q=null;else cur+=c;}else if(c==="'"||c==='"')q=c;else if(/\s/.test(c)){if(cur){o.push(cur);cur="";}}else cur+=c;}if(cur)o.push(cur);return o;}
 function splitOutside(s,sep){var o=[],cur="",q=null;for(var i=0;i<s.length;i++){var c=s[i];if(q){cur+=c;if(c===q)q=null;}else if(c==="'"||c==='"'){q=c;cur+=c;}else if(c===sep){o.push(cur);cur="";}else cur+=c;}o.push(cur);return o;}
@@ -53,7 +54,7 @@ var MAN={
  ed:"ed [file]  line editor: a i d p n w q, . = current, $ = last",chmod:"chmod mode file  change mode (octal)",chown:"chown owner file  change owner",
  df:"df  free disk blocks",du:"du [dir]  disk usage",grep:"grep pattern [file]  search lines",wc:"wc [file]  count lines words chars",
  head:"head [-n] [file]  first lines",tail:"tail [-n] [file]  last lines",clear:"clear  clear screen",man:"man [command]  manual",
- touch:"touch file ...  create empty file",lsblk:"lsblk  list block devices (simulated)",exit:"exit  log out",logout:"logout  log out",
+ touch:"touch file ...  create empty file",lsblk:"lsblk  list block devices (simulated)",
  help:"help  list commands",sync:"sync  flush buffers (simulated)"};
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
@@ -67,12 +68,11 @@ function runOne(argv,stdin){
  case "man":if(!args.length)return "man: what manual page do you want?\n"+Object.keys(MAN).join(" ")+"\n";return (MAN[args[0]]||("No manual entry for "+args[0]))+"\n";
  case "pwd":return cwd+"\n";
  case "whoami":return "root\n";
- case "uname":return args.indexOf("-a")>=0?"UNIX yayo 7.0 PDP-11/70\n":"UNIX\n";
+ case "uname":return args.indexOf("-a")>=0?"Yayix yayo 7.0 PDP-11/70\n":"Yayix\n";
  case "date":var d=new Date();return d.toString().replace(/ GMT.*$/,"")+"\n";
- case "clear":out.innerHTML="";return "";
+ case "clear":clearScreen();return "";
  case "sync":case "true":return "";
  case "false":return "";
- case "exit":case "logout":return "__LOGOUT__";
  case "echo":return args.join(" ")+"\n";
  case "ps":return "  PID TTY TIME CMD\n    1 ?   0:01 init\n   42 co  0:00 sh\n   87 co  0:00 ps\n";
  case "df":return "Filesystem  kbytes    used   avail capacity  Mounted on\n/dev/rk0      4096    1873    2223    46%    /\n";
@@ -134,7 +134,6 @@ function exec(line){
    var argv=tokenize(stages[i].trim());
    var res=runOne(argv,data);
    if(res.indexOf("__ED__")===0)return res;
-   if(res==="__LOGOUT__")return res;
    data=res;
  }
  if(redir){
@@ -181,7 +180,6 @@ function submit(){
  if(line.trim()){history.push(line);hpos=history.length;}
  if(!line.trim()){setPrompt();return;}
  var res=exec(line);
- if(res==="__LOGOUT__"){print("logout");dead=true;setPrompt();return;}
  if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
  if(res)print(res);
  if(dead&&root&&Object.keys(root.children).length===0)print("sh: /bin/sh: not found\n(reload to reboot)");
@@ -192,13 +190,13 @@ input.addEventListener("keydown",function(e){
  else if(e.key==="ArrowUp"){e.preventDefault();if(hpos>0){hpos--;input.value=history[hpos]||"";setPrompt();}}
  else if(e.key==="ArrowDown"){e.preventDefault();if(hpos<history.length){hpos++;input.value=history[hpos]||"";setPrompt();}}
  else if(e.ctrlKey&&(e.key==="c"||e.key==="C")){e.preventDefault();print((ed?"":"# ")+input.value+"^C");input.value="";if(ed)ed.mode=null;setPrompt();}
- else if(e.ctrlKey&&(e.key==="l"||e.key==="L")){e.preventDefault();out.innerHTML="";setPrompt();}
+ else if(e.ctrlKey&&(e.key==="l"||e.key==="L")){e.preventDefault();clearScreen();setPrompt();}
  else if(e.ctrlKey&&(e.key==="u"||e.key==="U")){e.preventDefault();input.value="";setPrompt();}
  else setTimeout(setPrompt,0);
 });
 input.addEventListener("input",setPrompt);
 term.addEventListener("click",function(){input.focus();});
-print("PDP-11/70  UNIX Seventh Edition (simulated)");
+print("PDP-11/70  Yayix, Seventh Edition (simulated)");
 print("login: root");
 print("");
 var motd=nodeAt("/etc/motd");if(motd)print(motd.content);

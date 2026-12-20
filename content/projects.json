@@ -5,6 +5,11 @@
       "title": "Projects",
       "items": [
         {
+          "label": "Yayix",
+          "summary": "A toy terminal inspired by the PDP-11/70 of 1979, inside my personal portfolio.",
+          "clickHref": "/unix/"
+        },
+        {
           "label": "Still",
           "summary": "A journal with end-to-end encryption always on by default, on the web, on any device. Free, no AI, no corporate owner.",
           "note": "Early alpha, not launched yet."

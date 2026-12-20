@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unix · Yayo's Mind</title>
-<meta name="description" content="A simulated 1979 Unix terminal on a PDP-11, inside Yayo's Mind. Nothing is real; reload to reboot.">
+<title>Yayix · Yayo's Mind</title>
+<meta name="description" content="Yayix: a toy terminal inspired by the PDP-11/70 of 1979, inside Yayo's Mind. Nothing is real; reload to reboot.">
 <link rel="icon" href="/favicon.ico?v=4" sizes="any">
 <link rel="icon" href="/favicon-32x32.png?v=4" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
@@ -22,15 +22,15 @@
 <div class="sheet">
 <p class="go-back-wrap"><a class="go-back" href="/">&lt; Go back</a></p>
 <main>
-<link rel="stylesheet" href="/unix.css?v=2">
-<h1>Unix</h1>
+<link rel="stylesheet" href="/unix.css?v=3">
+<h1>Yayix</h1>
 <p class="fleuron" aria-hidden="true">&#10086;</p>
-<div class="unix-term" id="unix-term" role="application" aria-label="Simulated Unix terminal">
+<div class="unix-term" id="unix-term" role="application" aria-label="Yayix, simulated terminal">
 <div class="unix-out" id="unix-out" aria-live="polite"></div>
 <div class="unix-inputline"><span class="unix-prompt" id="unix-prompt"># </span><span class="unix-line" id="unix-line"></span><span class="unix-cursor" aria-hidden="true"></span></div>
-<input class="unix-hidden-input" id="unix-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Terminal input">
+<input class="unix-hidden-input" id="yayix-term" name="yayix-term" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-bwignore="true" data-lpignore="true" data-1p-ignore="true" aria-label="Yayix terminal">
 </div>
-<script src="/unix.js?v=1" defer></script>
+<script src="/unix.js?v=2" defer></script>
 </main>
 <footer class="colophon">
 <p>&copy; 2026 Yayo</p>
