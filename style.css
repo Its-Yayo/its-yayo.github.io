@@ -717,3 +717,6 @@ a.note-quote:hover .note-quote-text { color: var(--text); }
 .note-lightbox-count{position:absolute;bottom:1.1rem;left:50%;transform:translateX(-50%);color:#e9e2d6;font-family:var(--display);font-size:.98rem}
 @media(max-width:599px){.note-lightbox-prev{left:.5rem}.note-lightbox-next{right:.5rem}.note-media{border-radius:12px}}
 @media print{.calm-search,.pagination,.note-lightbox{display:none!important}}
+/* no scrollbars */
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
