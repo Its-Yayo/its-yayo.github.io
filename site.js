@@ -319,7 +319,7 @@ document.addEventListener("click", (event) => {
   let _done = false;
   const _skip = (n) => {
     const e = n.nodeType === 1 ? n : n.parentElement;
-    return !e || e.closest("[data-search-results],.calm-search,.note-share-label,[data-rel-time],.note-read-more,button,.sheet-veil,.note-lightbox,script,style");
+    return !e || e.closest(".unix-term,[data-search-results],.calm-search,.note-share-label,[data-rel-time],.note-read-more,button,.sheet-veil,.note-lightbox,script,style");
   };
   const _veil = () => {
     if (_done) return; _done = true;

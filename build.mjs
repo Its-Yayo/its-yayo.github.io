@@ -246,7 +246,7 @@ ${body}
 <p>&copy; ${year} Yayo</p>
 </footer>
 </div>
-<script src="/site.js?v=final2" defer></script>
+<script src="/site.js?v=final3" defer></script>
 </body>
 </html>
 `;
