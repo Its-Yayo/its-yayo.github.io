@@ -636,7 +636,7 @@ function unixPage() {
     current: "/unix/",
     back: "/",
     description: "A simulated 1979 Unix terminal on a PDP-11, inside Yayo's Mind. Nothing is real; reload to reboot.",
-    body: `<link rel="stylesheet" href="/unix.css?v=1">
+    body: `<link rel="stylesheet" href="/unix.css?v=2">
 <h1>Unix</h1>
 ${fleuron()}
 <div class="unix-term" id="unix-term" role="application" aria-label="Simulated Unix terminal">
