@@ -635,15 +635,11 @@ function unixPage() {
     current: "/unix/",
     back: "/",
     description: "Yayix: a toy terminal inspired by the PDP-11/70 of 1979, inside Yayo's Mind. Nothing is real; reload to reboot.",
-    body: `<link rel="stylesheet" href="/unix.css?v=3">
+    body: `<link rel="stylesheet" href="/unix.css?v=4">
 <h1>Yayix</h1>
 ${fleuron()}
-<div class="unix-term" id="unix-term" role="application" aria-label="Yayix, simulated terminal">
-<div class="unix-out" id="unix-out" aria-live="polite"></div>
-<div class="unix-inputline"><span class="unix-prompt" id="unix-prompt"># </span><span class="unix-line" id="unix-line"></span><span class="unix-cursor" aria-hidden="true"></span></div>
-<input class="unix-hidden-input" id="yayix-term" name="yayix-term" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-bwignore="true" data-lpignore="true" data-1p-ignore="true" aria-label="Yayix terminal">
-</div>
-<script src="/unix.js?v=2" defer></script>`,
+<div class="unix-term" id="unix-term" tabindex="0" role="application" aria-label="Yayix, simulated terminal" data-bwignore="true"><div class="unix-out" id="unix-out" aria-live="polite"></div><div class="unix-inputline"><span class="unix-prompt" id="unix-prompt"># </span><span class="unix-line" id="unix-line" contenteditable="true" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" data-bwignore="true" aria-label="Yayix terminal"></span><span class="unix-cursor" aria-hidden="true"></span></div></div>
+<script src="/unix.js?v=3" defer></script>`,
   });
 }
 
