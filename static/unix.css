@@ -1,0 +1,9 @@
+/* unix terminal */
+.unix-term{position:relative;height:min(34rem,calc(100dvh - 15rem));min-height:22rem;overflow-y:auto;overflow-x:hidden;background:var(--bg-deep);border:1px solid var(--links-soft);border-radius:16px;box-shadow:inset 0 1px 4px rgba(0,0,0,.18),0 1px 0 var(--border-soft);padding:1.1rem 1.2rem;font-family:var(--mono);font-weight:700;font-size:1.02rem;line-height:1.55;color:var(--text);cursor:text;white-space:pre-wrap;word-break:break-word}
+.unix-out div{white-space:pre-wrap;word-break:break-word}
+.unix-inputline{white-space:pre-wrap;word-break:break-all}
+.unix-cursor{display:inline-block;width:.62em;height:1.05em;background:var(--text);vertical-align:text-bottom;animation:unix-blink 1.1s steps(1) infinite}
+@keyframes unix-blink{50%{opacity:0}}
+.unix-hidden-input{position:absolute;opacity:0;pointer-events:none;left:0;bottom:0;width:1px;height:1px;font-size:16px}
+@media(max-width:599px){.unix-term{height:min(30rem,calc(100dvh - 13.5rem));min-height:20rem;font-size:.92rem;padding:.9rem}}
+@media print{.unix-term{display:none}}

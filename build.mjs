@@ -270,6 +270,7 @@ ${fleuron()}
 <blockquote class="epigraph">
 <p>&ldquo;You have to dictate your environment and do not let the environment dictate you&rdquo;</p>
 </blockquote>
+<p style="text-align:center;margin-top:2.2rem"><a class="go-back" href="/unix/">Unix</a></p>
 </div>`,
   });
 }
@@ -628,6 +629,25 @@ ${list}
   });
 }
 
+
+function unixPage() {
+  return layout({
+    title: "Unix",
+    current: "/unix/",
+    back: "/",
+    description: "A simulated 1979 Unix terminal on a PDP-11, inside Yayo's Mind. Nothing is real; reload to reboot.",
+    body: `<link rel="stylesheet" href="/unix.css?v=1">
+<h1>Unix</h1>
+${fleuron()}
+<div class="unix-term" id="unix-term" role="application" aria-label="Simulated Unix terminal">
+<div class="unix-out" id="unix-out" aria-live="polite"></div>
+<div class="unix-inputline"><span class="unix-prompt" id="unix-prompt"># </span><span class="unix-line" id="unix-line"></span><span class="unix-cursor" aria-hidden="true"></span></div>
+<input class="unix-hidden-input" id="unix-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Terminal input">
+</div>
+<script src="/unix.js?v=1" defer></script>`,
+  });
+}
+
 function donatePage() {
   return layout({
     title: "Donate",
@@ -812,7 +832,7 @@ function main() {
   fs.mkdirSync(DIST, { recursive: true });
 
   const notes = loadNotes();
-  const urls = ["/", "/about/", "/notes/", "/publications/", "/projects/", "/donate/", "/contact/"];
+  const urls = ["/", "/about/", "/notes/", "/publications/", "/projects/", "/donate/", "/contact/", "/unix/"];
 
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
@@ -835,6 +855,7 @@ function main() {
   write("publications/index.html", publicationsPage());
   write("projects/index.html", projectsPage());
   write("donate/index.html", donatePage());
+  write("unix/index.html", unixPage());
   write("contact/index.html", contactPage());
   write("404.html", notFoundPage());
 
