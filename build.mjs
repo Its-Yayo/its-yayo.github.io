@@ -635,7 +635,7 @@ function unixPage() {
     current: "/yayix/",
     back: "/",
     description: "Yayix: a toy terminal inspired by the PDP-11/70 of 1979, inside Yayo's Mind. Nothing is real; reload to reboot.",
-    body: `<link rel="stylesheet" href="/unix.css?v=10">
+    body: `<link rel="stylesheet" href="/unix.css?v=11">
 <h1>Yayix</h1>
 ${fleuron()}
 <div class="unix-term" id="unix-term" tabindex="0" role="application" aria-label="Yayix, simulated terminal" data-bwignore="true"><div class="unix-out" id="unix-out" aria-live="polite"></div><div class="unix-inputline" id="unix-line" contenteditable="true" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" data-bwignore="true" aria-label="Yayix terminal"># █</div></div>
