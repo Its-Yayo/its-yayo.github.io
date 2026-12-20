@@ -37,6 +37,7 @@ function freshFS(){return D({
 });}
 var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null;
 (function(){var y=nodeAt("/usr/yayo");if(y){y.owner="yayo";y.children.notes.owner="yayo";}})();
+var phase="boot", bootTimer=null;
 var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0","/"]];
 var env={HOME:"/",PATH:"/bin:/usr/bin",USER:"root",LOGNAME:"root",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
 function promptStr(){return env.USER==="root"?"# ":"$ ";}
@@ -52,7 +53,7 @@ function perm(n){var s=n.type==="d"?"d":(n.type==="c"?"c":"-"),m=n.mode;["r","w"
 function print(s){if(s===undefined||s==="")return;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();}
 function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
-function setPrompt(){lineEl.textContent=(ed||dead?"":promptStr())+buf+"\u2588";scroll();}
+function setPrompt(){lineEl.textContent=phase==="boot"||phase==="wait"?"":phase==="login"?"login: "+buf+"\u2588":(ed||dead?"":promptStr())+buf+"\u2588";scroll();}
 function expandVars(t){
  return t.replace(/\$\{(\w+)\}|\$(\w+|\?|\$|0)/g,function(m,a,b){
   var k=a||b;
@@ -964,6 +965,25 @@ function startSl(f){
  },65);
 }
 
+function submitLogin(){
+ var name=buf.trim();buf="";print("login: "+name);
+ var u=users()[name];
+ if(!u){phase="wait";setPrompt();print("login incorrect");
+  setTimeout(function(){phase="login";setPrompt();focusTerm();},1000);return;}
+ env.USER=name;env.LOGNAME=name;curOwner=name;env.HOME=u.home;env.SHELL=u.shell;
+ cwd=(nodeAt(u.home)&&nodeAt(u.home).type==="d")?pathOf(u.home):"/";oldcwd=cwd;env.PWD=cwd;
+ phase="shell";
+ var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
+ setPrompt();focusTerm();
+}
+function boot(){
+ var lines=["yayix 1.0 -- a small system, simulated","cpu0: pdp-11/70, 64k core, fpu","rk0: 2.5m disk, root on /dev/rk0","rk1: 2.5m disk, not mounted","mt0: tape, offline","tty0: console, 9600 baud"],i=0;
+ setPrompt();
+ (function next(){
+  if(i<lines.length){print(lines[i++]);bootTimer=setTimeout(next,2000);return;}
+  phase="login";bootTimer=null;setPrompt();focusTerm();
+ })();
+}
 function submit(){
  var line=buf;buf="";setPrompt();
  print((ed?"":promptStr())+line);
@@ -983,6 +1003,15 @@ var coarse=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
 if(!coarse)lineEl.removeAttribute("contenteditable");
 function focusTerm(){var t=coarse?lineEl:term;try{t.focus({preventScroll:true});}catch(e){t.focus();}}
 term.addEventListener("keydown",function(e){
+ if(phase==="boot"||phase==="wait"){e.preventDefault();return;}
+ if(phase==="login"){
+  e.preventDefault();
+  if(e.key==="Enter")submitLogin();
+  else if(e.key==="Backspace"){buf=buf.slice(0,-1);setPrompt();}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="u"){buf="";setPrompt();}
+  else if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){buf+=e.key;setPrompt();}
+  return;
+ }
  if(slTimer){e.preventDefault();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="c")stopSl(true);return;}
  if(e.isComposing||e.key==="Unidentified")return;
  if(e.ctrlKey||e.metaKey){
@@ -1002,6 +1031,13 @@ term.addEventListener("keydown",function(e){
 // mobile keyboards that skip keydown
 lineEl.addEventListener("beforeinput",function(e){
  e.preventDefault();
+ if(phase==="boot"||phase==="wait")return;
+ if(phase==="login"){
+  if(e.inputType==="insertText"&&e.data){buf+=e.data;setPrompt();}
+  else if(e.inputType==="deleteContentBackward"){buf=buf.slice(0,-1);setPrompt();}
+  else if(e.inputType==="insertParagraph"||e.inputType==="insertLineBreak")submitLogin();
+  return;
+ }
  if(slTimer)return;
  if(e.inputType==="insertText"&&e.data){buf+=e.data;setPrompt();}
  else if(e.inputType==="deleteContentBackward"){buf=buf.slice(0,-1);setPrompt();}
@@ -1009,20 +1045,12 @@ lineEl.addEventListener("beforeinput",function(e){
 });
 term.addEventListener("paste",function(e){
  e.preventDefault();
- if(slTimer)return;
+ if(phase!=="shell"||slTimer)return;
  var t=(e.clipboardData||window.clipboardData).getData("text");
  buf+=t.replace(/[\r\n]+/g," ");setPrompt();
 });
 term.addEventListener("click",focusTerm);
-print("yayix 1.0 -- a small system, simulated");
-print("cpu0: pdp-11/70, 64k core, fpu");
-print("rk0: 2.5m disk, root on /dev/rk0");
-print("rk1: 2.5m disk, not mounted");
-print("mt0: tape, offline");
-print("tty0: console, 9600 baud");
-print("login: root");
-var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
-setPrompt();
+boot();
 if(!coarse)focusTerm();
-window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;}};
+window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,setBuf:function(v){buf=v;setPrompt();}};
 })();
