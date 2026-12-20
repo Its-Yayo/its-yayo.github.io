@@ -1,10 +1,11 @@
 /* unix terminal */
-.unix-term{position:relative;height:min(34rem,calc(100dvh - 17.5rem));min-height:22rem;overflow-y:auto;overflow-x:hidden;background:var(--bg-deep);border:1px solid var(--links-soft);border-radius:16px;box-shadow:inset 0 1px 4px rgba(0,0,0,.18),0 1px 0 var(--border-soft);padding:14px 1.2rem 1.1rem;font-family:var(--mono);font-weight:700;font-size:1.02rem;line-height:1.55;color:var(--text);cursor:text;white-space:normal;word-break:break-word}
-.unix-out div{white-space:pre-wrap;word-break:break-word}
-.unix-inputline{white-space:pre-wrap;word-break:break-all;line-height:1.55;min-height:1.55em}
-.unix-cursor{display:inline-block;width:.62em;height:1em;background:var(--text);vertical-align:-.12em;animation:unix-blink 1.1s steps(1) infinite}
+.unix-term{position:relative;height:min(34rem,calc(100dvh - 17.5rem));min-height:22rem;overflow-y:auto;overflow-x:hidden;background:var(--bg-deep);border:1px solid var(--links-soft);border-radius:16px;box-shadow:inset 0 1px 4px rgba(0,0,0,.18),0 1px 0 var(--border-soft);padding:14px 1.2rem 1.1rem;font-family:var(--mono);font-weight:700;font-size:1.02rem;--lh:26px;line-height:var(--lh);color:var(--text);cursor:text;white-space:normal;word-break:break-word}
+.unix-out div{white-space:pre-wrap;word-break:break-word;line-height:var(--lh);min-height:var(--lh)}
+.unix-inputline{display:flex;align-items:flex-start;white-space:pre-wrap;word-break:break-all;line-height:var(--lh);min-height:var(--lh);margin:0;padding:0}
+.unix-cursor{flex:none;width:.62em;height:1em;margin-top:calc((var(--lh) - 1em)/2);background:var(--text);animation:unix-blink 1.1s steps(1) infinite}
 @keyframes unix-blink{50%{opacity:0}}
 .unix-term:focus{outline:none}
-.unix-line{display:inline-block;min-width:1px;line-height:1.55;outline:none;caret-color:transparent}
-@media(max-width:599px){.unix-term{height:min(30rem,calc(100dvh - 13.5rem));min-height:20rem;font-size:.92rem;padding:14px .9rem .9rem}}
+.unix-prompt{flex:none;height:var(--lh);line-height:var(--lh)}
+.unix-line{min-width:1px;min-height:var(--lh);line-height:var(--lh);outline:none;caret-color:transparent}
+@media(max-width:599px){.unix-term{height:min(30rem,calc(100dvh - 13.5rem));min-height:20rem;font-size:.92rem;--lh:23px;padding:14px .9rem .9rem}}
 @media print{.unix-term{display:none}}
