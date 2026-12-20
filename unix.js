@@ -244,7 +244,7 @@ function runOne(argv,stdin){
   var r2="";
   args.forEach(function(a){
    if(cmd==="touch"){var ex=nodeAt(a);if(ex){ex.mtime=Date.now();return;}var p=parentOf(a);if(!p||!p.parent||p.parent.type!=="d")r2+=err(a+": no such file or directory");else{var nf=F("");nf.mtime=Date.now();p.parent.children[p.name]=nf;}}
-   else if(cmd==="mkdir"){if(nodeAt(a)){r2+=err(a+": file exists");return;}var p2=parentOf(a);if(!p2||!p2.parent||p2.parent.type!=="d")r2+=err(a+": no such file or directory");else p2.parent.children[p.name]=D({});}
+   else if(cmd==="mkdir"){if(nodeAt(a)){r2+=err(a+": file exists");return;}var p2=parentOf(a);if(!p2||!p2.parent||p2.parent.type!=="d")r2+=err(a+": no such file or directory");else{var nd=D({});nd.mtime=Date.now();p2.parent.children[p2.name]=nd;p2.parent.mtime=Date.now();}}
    else{var n=nodeAt(a);if(!n)r2+=err(a+": no such file or directory");else if(n.type!=="d")r2+=err(a+": not a directory");else if(Object.keys(n.children).length)r2+=err(a+": directory not empty");else{var p3=parentOf(a);delete p3.parent.children[p3.name];}}
   });return r2;}
  case "rm":{
@@ -581,7 +581,7 @@ function submit(){
  if(ed){edCmd(line);setPrompt();return;}
  if(line.trim()){history.push(line);hpos=history.length;}
  if(!line.trim()){setPrompt();return;}
- var res=exec(line);
+ var res;try{res=exec(line);}catch(e){res="sh: internal error\n";}
  if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
  if(res)print(res);
  if(dead&&root&&Object.keys(root.children).length===0)print("sh: /bin/sh: not found\n(reload to reboot)");
