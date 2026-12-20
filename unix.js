@@ -11,9 +11,10 @@ function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:"root",mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
 var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test"];
+var BUILTINS=["cd","pwd","echo"]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
- bin:bin(CMDS),
+ bin:bin(CMDS.filter(function(c){return c!=="cd";})), // cd has no file, it is sh itself
  dev:D({console:DEV("0, 0"),tty:DEV("2, 0"),tty0:DEV("2, 0"),null:DEV("1, 3"),rk0:DEV("0, 0"),rk1:DEV("0, 1"),mt0:DEV("3, 0")}),
  etc:D({
   passwd:F("root::0:0::/:/bin/sh\ndaemon::1:1::/:/bin/sh\nsys::2:2::/:/bin/sh\nbin::3:3::/bin:/bin/sh\nuucp::4:4::/usr/spool/uucppublic:/bin/sh\n"),
@@ -146,7 +147,25 @@ function runOne(argv,stdin){
  if(!argv.length)return stdin||"";
  var cmd=argv[0],args=argv.slice(1);
  if(dead)return cmd+": not found\n";
- if(CMDS.indexOf(cmd)<0 && !nodeAt("/bin/"+cmd))return cmd+": not found\n";
+ // resolve like sh: builtins, else look the file up in $PATH
+ if(BUILTINS.indexOf(cmd)<0){
+  var exe=null,base=cmd,denied=false;
+  if(cmd.indexOf("/")>=0){
+   exe=nodeAt(cmd);base=cmd.split("/").filter(Boolean).pop()||cmd;
+   if(exe&&(exe.type!=="f"||!(exe.mode&0o111)))denied=true,exe=null;
+  }else{
+   var dirs=(env.PATH||"").split(":");
+   for(var di=0;di<dirs.length;di++){
+    var cand=nodeAt((dirs[di]||".")+"/"+cmd);
+    if(!cand)continue;
+    if(cand.type==="f"&&(cand.mode&0o111)){exe=cand;break;}
+    denied=true;
+   }
+  }
+  if(!exe)return cmd+(denied?": permission denied\n":": not found\n");
+  if(CMDS.indexOf(base)<0)return cmd+": cannot execute\n";
+  cmd=base;
+ }
  function err(m){return cmd+": "+m+"\n";}
  function usage(u){return "usage: "+u+"\n";}
  // bad flags, old style
@@ -163,7 +182,7 @@ function runOne(argv,stdin){
  function rest(){return args.filter(function(a){return !(a.length>1&&a[0]==="-");});}
  var bad;
  switch(cmd){
- case "help":if(args.length)return usage("help");return CMDS.join("  ")+"\n";
+ case "help":if(args.length)return usage("help");return CMDS.filter(function(c){return BUILTINS.indexOf(c)>=0||nodeAt("/bin/"+c);}).join("  ")+"\n";
  case "man":
   if(args.length>1)return usage("man [command]");
   if(!args.length)return "man: what manual page do you want?\n"+Object.keys(MAN).join(" ")+"\n";
@@ -434,7 +453,7 @@ function statusOf(res,cmd){
  if(res==="__FAIL__")return 1;
  if(cmd==="false")return 1;
  if(cmd==="grep")return grepHit?0:1;
- if(/: not found|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|^usage:|^syntax error/.test(res))return 1;
+ if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|^usage:|^syntax error/.test(res))return 1;
  return 0;
 }
 function execOne(line){
