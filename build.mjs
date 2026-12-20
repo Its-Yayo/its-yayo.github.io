@@ -632,7 +632,7 @@ ${list}
 function unixPage() {
   return layout({
     title: "Yayix",
-    current: "/unix/",
+    current: "/yayix/",
     back: "/",
     description: "Yayix: a toy terminal inspired by the PDP-11/70 of 1979, inside Yayo's Mind. Nothing is real; reload to reboot.",
     body: `<link rel="stylesheet" href="/unix.css?v=5">
@@ -830,7 +830,7 @@ function main() {
   fs.mkdirSync(DIST, { recursive: true });
 
   const notes = loadNotes();
-  const urls = ["/", "/about/", "/notes/", "/publications/", "/projects/", "/donate/", "/contact/", "/unix/"];
+  const urls = ["/", "/about/", "/notes/", "/publications/", "/projects/", "/donate/", "/contact/", "/yayix/"];
 
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
@@ -853,7 +853,21 @@ function main() {
   write("publications/index.html", publicationsPage());
   write("projects/index.html", projectsPage());
   write("donate/index.html", donatePage());
-  write("unix/index.html", unixPage());
+  write("yayix/index.html", unixPage());
+  // old route
+  write("unix/index.html", `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yayix · Yayo's Mind</title>
+<link rel="canonical" href="${SITE_URL}/yayix/">
+<meta http-equiv="refresh" content="0; url=/yayix/">
+</head>
+<body>
+<p>Yayix moved to <a href="/yayix/">/yayix/</a>.</p>
+</body>
+</html>
+`);
   write("contact/index.html", contactPage());
   write("404.html", notFoundPage());
 
