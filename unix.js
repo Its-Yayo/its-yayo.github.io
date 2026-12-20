@@ -10,8 +10,8 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl"];
-var BUILTINS=["cd","pwd","echo","set","umask"]; // these live in sh, the rest live in /bin
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout"];
+var BUILTINS=["cd","pwd","echo","set","umask","exit","logout"]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
  bin:bin(CMDS.filter(function(c){return BUILTINS.indexOf(c)<0;})), // builtins have no file, they are sh itself
@@ -178,6 +178,8 @@ var MAN={
  expr:"EXPR(1)\n\nexpr arg ...\nevaluate: + - * / %, = != < <= > >=, length, substr, index, match",
  umask:"umask [mask]  shell builtin: print or set file creation mask (octal)",
  ioctl:"IOCTL(2)\n\nioctl device request [args]\ncontrol a device, simulated. tty: TIOCGETP, TIOCSETP [echo -echo\nraw -raw sane baud], TIOCGWINSZ, FIONREAD. disk: DKIOCINFO,\nDKIOCGSIZE. tape: MTIOCGET, MTIOCONL, MTIOCOFFL, MTIOCREW",
+ exit:"exit [n]  shell builtin: end the session, back to login",
+ logout:"logout  shell builtin: end the session, back to login",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
@@ -219,6 +221,11 @@ function runOne(argv,stdin){
  function rest(){return args.filter(function(a){return !(a.length>1&&a[0]==="-");});}
  var bad;
  switch(cmd){
+ case "exit":case "logout":{
+  if(cmd==="logout"&&args.length)return usage("logout");
+  if(args.length>1)return usage("exit [n]");
+  if(args.length&&!/^-?\d+$/.test(args[0]))return "sh: exit: "+args[0]+": bad number\n";
+  return "__EXIT__";}
  case "help":if(args.length)return usage("help");return CMDS.filter(function(c){return BUILTINS.indexOf(c)>=0||nodeAt("/bin/"+c);}).join("  ")+"\n";
  case "man":
   if(args.length>1)return usage("man [command]");
@@ -841,7 +848,7 @@ function execOne(line){
    argv=["test"].concat(argv.slice(1,-1));
   }
   var res=runOne(argv,data);
-  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0)return res;
+  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0||res.indexOf("__EXIT__")===0)return res;
   var prevStatus=lastStatus;lastStatus=statusOf(res,argv[0]);if((argv[0]==="diff"||argv[0]==="expr")&&prevStatus===1)lastStatus=1;
   data=res==="__FAIL__"?"":res;
  }
@@ -880,7 +887,7 @@ function exec(line){
   if(assign){env[assign[1]]=expandVars(assign[2].replace(/^["']|["']$/g,""));lastStatus=0;continue;}
   if(parts[j].bg)outAll+=(nextPid++)+"\n";
   var res=execOne(text);
-  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0)return outAll+res;
+  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0||res.indexOf("__EXIT__")===0)return outAll+res;
   outAll+=res;
  }
  return outAll;
@@ -905,6 +912,7 @@ function edCmd(line){
  if(line[0]==="!"){
   var res=exec(line.slice(1));
   if(res.indexOf("__SL__")>=0)res="sl: not in ed\n";
+  if(res.indexOf("__EXIT__")>=0)res="exit: not in ed\n";
   if(res)print(res);
   print("!");return;
  }
@@ -1020,6 +1028,13 @@ function startSl(f){
  },65);
 }
 
+function doLogout(){
+ // session ends, the fake disk stays
+ buf="";ed=null;history=[];hpos=0;lastStatus=0;umaskVal=0o022;
+ cwd="/";oldcwd="/";curOwner="";
+ env={HOME:"/",PATH:"/bin:/usr/bin",USER:"",LOGNAME:"",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
+ phase="login";print("\n");setPrompt();focusTerm();
+}
 function submitLogin(){
  var name=buf.trim();buf="";print("login: "+name);
  var u=users()[name];
@@ -1049,6 +1064,8 @@ function submit(){
  if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
  var sli=res.indexOf("__SL__");
  if(sli>=0){if(sli>0)print(res.slice(0,sli));startSl(res.slice(sli+6));return;}
+ var exi=res.indexOf("__EXIT__");
+ if(exi>=0){if(exi>0)print(res.slice(0,exi));doLogout();return;}
  if(res)print(res);
  if(dead&&root&&Object.keys(root.children).length===0)print("sh: /bin/sh: not found\n(reload to reboot)");
  setPrompt();
@@ -1074,6 +1091,7 @@ term.addEventListener("keydown",function(e){
   if(k==="c"){e.preventDefault();print((ed?"":promptStr())+buf+"^C");buf="";if(ed)ed.mode=null;setPrompt();}
   else if(k==="l"){e.preventDefault();clearScreen();setPrompt();}
   else if(k==="u"){e.preventDefault();buf="";setPrompt();}
+  else if(k==="d"&&!ed&&!buf){e.preventDefault();print(promptStr()+"^D");doLogout();}
   return;
  }
  if(e.key==="Enter"){e.preventDefault();submit();}
@@ -1107,5 +1125,5 @@ term.addEventListener("paste",function(e){
 term.addEventListener("click",focusTerm);
 boot();
 if(!coarse)focusTerm();
-window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,setBuf:function(v){buf=v;setPrompt();}};
+window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();}};
 })();
