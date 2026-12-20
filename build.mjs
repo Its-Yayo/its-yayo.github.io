@@ -725,7 +725,7 @@ ${g.items
     const click = it.clickHref
       ? `<span class="project-note"><a href="${escapeHtml(it.clickHref)}">click here</a></span>`
       : "";
-    const summary = escapeHtml(it.summary).replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2">$1</a>');
+    const summary = escapeHtml(it.summary || "").replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2">$1</a>');
     return `<li><span class="contact-label">${name}</span><span class="project-summary">${summary}${note}${click}</span></li>`;
   })
   .join("\n")}
