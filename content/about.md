@@ -14,6 +14,8 @@ mentality, a curious mentality, where I can ask myself a lot of things without l
 Despite the case whatsoever, I hope you all have a great time visiting my site and don't doubt to reach me in my [contact](https://its-yayo.github.io/contact) page
 
 
+Also, I explicitly prohibit the use of this entire site, my articles and my notes, for training LLM models or any AI system. If I ever find out this is happening, I will take precautionary and legal measures.
+
 ## Hobbies
 - I love science. I love maths, physics (classical and quantum), thermodynamics, Maxwell's equations, proteins, free energy, calculus and whatever that trascends limits
 - I love BSDs, Linux and Unix-like operating systems. It includes the history of Unix, PWB/UNIX, BSD, SunOS, IRIX, etc... history of computing, mainframes, micros, minis...
