@@ -10,7 +10,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","sl"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl"];
 var BUILTINS=["cd","pwd","echo","set","umask"]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -40,6 +40,18 @@ var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null
 var phase="boot", bootTimer=null;
 var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0","/"]];
 var env={HOME:"/",PATH:"/bin:/usr/bin",USER:"root",LOGNAME:"root",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
+var ttyS={baud:9600,echo:true,raw:false}, tapeOnline=false; // console state, stty and ioctl share it
+function ttyMode(a){
+ if(a==="sane"){ttyS={baud:9600,echo:true,raw:false};return true;}
+ if(a==="echo")ttyS.echo=true;
+ else if(a==="-echo")ttyS.echo=false;
+ else if(a==="raw")ttyS.raw=true;
+ else if(a==="-raw"||a==="cooked")ttyS.raw=false;
+ else if(a==="-cooked")ttyS.raw=true;
+ else if(["110","300","1200","2400","4800","9600"].indexOf(a)>=0)ttyS.baud=+a;
+ else return false;
+ return true;
+}
 function promptStr(){return env.USER==="root"?"# ":"$ ";}
 function users(){var n=nodeAt("/etc/passwd"),o={};if(!n||n.type!=="f")return o;n.content.split("\n").forEach(function(l){if(!l)return;var f=l.split(":");o[f[0]]={name:f[0],uid:+f[2],gid:+f[3],gecos:f[4],home:f[5],shell:f[6]};});return o;}
 function canWriteDir(n){return env.USER==="root"||n.owner===env.USER||(n.mode&0o002);}
@@ -165,6 +177,7 @@ var MAN={
  su:"su [-] [user]  become another user. - sets HOME and directory",
  expr:"EXPR(1)\n\nexpr arg ...\nevaluate: + - * / %, = != < <= > >=, length, substr, index, match",
  umask:"umask [mask]  shell builtin: print or set file creation mask (octal)",
+ ioctl:"IOCTL(2)\n\nioctl device request [args]\ncontrol a device, simulated. tty: TIOCGETP, TIOCSETP [echo -echo\nraw -raw sane baud], TIOCGWINSZ, FIONREAD. disk: DKIOCINFO,\nDKIOCGSIZE. tape: MTIOCGET, MTIOCONL, MTIOCOFFL, MTIOCREW",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
@@ -497,10 +510,52 @@ function runOne(argv,stdin){
   for(var mm=1;mm<=12;mm++)yout+=monthCal(mm,yr)+"\n";
   return yout;}
  case "stty":{
-  if(!args.length)return "speed 9600 baud; erase = ^?; kill = ^U; intr = ^C\n";
-  var badS=args.filter(function(a){return ["sane","echo","-echo","raw","-raw","cooked","-cooked","9600","1200","300"].indexOf(a)<0;});
-  if(badS.length)return err(badS[0]+": unknown mode");
+  if(!args.length)return "speed "+ttyS.baud+" baud; erase = ^?; kill = ^U; intr = ^C"+(ttyS.echo?"":"; -echo")+(ttyS.raw?"; raw":"")+"\n";
+  var okM=["sane","echo","-echo","raw","-raw","cooked","-cooked","110","300","1200","2400","4800","9600"];
+  for(var si=0;si<args.length;si++)if(okM.indexOf(args[si])<0)return err(args[si]+": unknown mode");
+  args.forEach(ttyMode);
   return "";}
+ case "ioctl":{
+  if(args.length<2)return usage("ioctl device request [args]");
+  var dev=args[0],req=args[1].toUpperCase(),rargs=args.slice(2);
+  var dpath=dev.indexOf("/")>=0?dev:"/dev/"+dev,dn=nodeAt(dpath);
+  if(!dn)return err(dev+": no such file or directory");
+  var dname=dpath.split("/").pop();
+  var isTty=dn.type==="c"&&["tty0","console","tty"].indexOf(dname)>=0;
+  var isDisk=dn.type==="c"&&(dname==="rk0"||dname==="rk1");
+  var isTape=dn.type==="c"&&dname==="mt0";
+  function einval(){return err(req+": invalid argument");}
+  if(["TIOCGETP","TIOCSETP","TIOCGWINSZ","FIONREAD"].indexOf(req)>=0){
+   if(!isTty)return err(req+": not a tty");
+   if(req==="FIONREAD")return rargs.length?einval():"0\n";
+   if(req==="TIOCGWINSZ"){
+    if(rargs.length)return einval();
+    var cols=Math.max(40,Math.min(132,Math.floor((term.clientWidth||720)/9)));
+    return "24 rows "+cols+" cols\n";}
+   if(req==="TIOCGETP"){
+    if(rargs.length)return einval();
+    return "ispeed "+ttyS.baud+" ospeed "+ttyS.baud+" erase ^? kill ^U flags "+(ttyS.echo?"echo":"-echo")+(ttyS.raw?" raw":" crmod")+"\n";}
+   if(!rargs.length)return einval();
+   var okI=["sane","echo","-echo","raw","-raw","cooked","-cooked","110","300","1200","2400","4800","9600"];
+   for(var ii=0;ii<rargs.length;ii++)if(okI.indexOf(rargs[ii])<0)return err(rargs[ii]+": invalid argument");
+   rargs.forEach(ttyMode);
+   return "";}
+  if(req==="DKIOCINFO"||req==="DKIOCGSIZE"){
+   if(!isDisk)return err(req+": inappropriate ioctl for device");
+   if(rargs.length)return einval();
+   if(req==="DKIOCGSIZE")return "4872 sectors\n";
+   var mnt="";
+   mounts.forEach(function(m){if(m[0]==="/dev/"+dname)mnt=", mounted on "+m[1];});
+   return dname+": 203 cylinders 2 heads 12 sectors/track, 4872 sectors, 512 bytes/sector"+mnt+"\n";}
+  if(req.indexOf("MTIOC")===0){
+   if(!isTape)return err(req+": inappropriate ioctl for device");
+   if(rargs.length)return einval();
+   if(req==="MTIOCGET")return "mt0: tape "+(tapeOnline?"online, at load point":"offline")+"\n";
+   if(req==="MTIOCONL"){tapeOnline=true;return "";}
+   if(req==="MTIOCOFFL"){tapeOnline=false;return "";}
+   if(req==="MTIOCREW")return tapeOnline?"":err("mt0: no tape");
+   return einval();}
+  return einval();}
  case "od":{
   bad=badOpt("bcdox","od [-bcdox] [file]");if(bad)return bad;
   var of=rest();if(of.length>1)return usage("od [-bcdox] [file]");
