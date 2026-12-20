@@ -322,7 +322,9 @@ function blogListPage(posts, category, page = 1) {
   const all = posts.filter((p) => p.category === category).reverse();
   const slice = all.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
   const index = all.map((p) => ({ q: `${p.title} ${p.tags.join(" ")}`, h: `<ol class="contents">${blogRows([p])}</ol>` }));
-  const body = `${notesToggle(category)}
+  const body = `<h1>Writings</h1>
+${fleuron()}
+${notesToggle(category)}
 ${searchBar(category, index)}
 <div data-listing>
 <ol class="contents">
@@ -471,7 +473,9 @@ ${paginationNav(page, notes.length, "/notes/")}`
       description: "Short thoughts from Yayo, as they arrive.",
       url: `${SITE_URL}/notes/`,
     },
-    body: `${notesToggle("notes")}
+    body: `<h1>Writings</h1>
+${fleuron()}
+${notesToggle("notes")}
 ${searchBar("notes", index)}
 <div data-listing>
 ${list}
