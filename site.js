@@ -79,12 +79,10 @@ document.addEventListener("click", (event) => {
     const hr = Math.floor(min / 60);
     if (hr < 24) return hr + "h";
     const day = Math.floor(hr / 24);
-    if (day < 7) return day + "d";
-    const wk = Math.floor(day / 7);
-    if (wk < 5) return wk + "w";
-    const mo = Math.floor(day / 30);
-    if (mo < 12) return mo + "mo";
-    return Math.floor(day / 365) + "y";
+    if (day <= 30) return day + "d";
+    const d = new Date(iso);
+    const M = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return M[d.getUTCMonth()] + " " + d.getUTCDate() + ", " + d.getUTCFullYear();
   };
   const refresh = () => document.querySelectorAll("[data-rel-time]").forEach((el) => {
     const v = rel(el.getAttribute("data-rel-time"));
@@ -92,6 +90,7 @@ document.addEventListener("click", (event) => {
   });
   refresh();
   setInterval(refresh, 60000);
+  document.addEventListener("ym:times", refresh);
 })();
 
 /* Star field outside the sheet: realistic tiny points, crisp at any
@@ -215,4 +214,80 @@ document.addEventListener("click", (event) => {
     else start();
   });
   if (reduced.addEventListener) reduced.addEventListener("change", start);
+})();
+
+/* Listing search: one calm component, each listing searches only itself. */
+(() => {
+  const form = document.querySelector("[data-search]");
+  if (!form) return;
+  const kind = form.getAttribute("data-search");
+  const input = form.querySelector("input");
+  const clear = form.querySelector(".calm-search-clear");
+  const listing = document.querySelector("[data-listing]");
+  const results = document.querySelector("[data-search-results]");
+  const tag = document.querySelector(`[data-search-index="${kind}"]`);
+  let items = [];
+  try { items = JSON.parse(tag.textContent); } catch (e) {}
+  const norm = (t) => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const revealClamps = (root) => root.querySelectorAll(".note-clamp").forEach((el) => {
+    const more = el.parentElement.querySelector(".note-read-more");
+    if (more && el.scrollHeight > el.clientHeight + 2) more.hidden = false;
+  });
+  const run = (q, push) => {
+    q = (q || "").trim();
+    clear.hidden = !q;
+    if (!q) {
+      results.hidden = true; results.innerHTML = "";
+      if (listing) listing.hidden = false;
+      if (push) history.pushState(null, "", location.pathname);
+      return;
+    }
+    const terms = norm(q).split(/\s+/).filter(Boolean);
+    const hits = items.filter((it) => terms.every((t) => norm(it.q).includes(t)));
+    results.innerHTML = hits.length
+      ? hits.map((it) => it.h).join("\n")
+      : `<p class="search-empty">Nothing found.</p>`;
+    results.hidden = false;
+    if (listing) listing.hidden = true;
+    revealClamps(results);
+    document.dispatchEvent(new CustomEvent("ym:times"));
+    if (push) history.pushState(null, "", location.pathname + "?q=" + encodeURIComponent(q));
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); run(input.value, true); });
+  let timer = 0;
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => run(input.value, false), 180); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape") { input.value = ""; run("", true); } });
+  clear.addEventListener("click", () => { input.value = ""; run("", true); input.focus(); });
+  const initial = new URLSearchParams(location.search).get("q");
+  if (initial) { input.value = initial; run(initial, false); }
+  revealClamps(document);
+})();
+
+(() => {
+  const _r = document.querySelector("main");
+  if (!_r || !window.MutationObserver) return;
+  let _done = false;
+  const _skip = (n) => {
+    const e = n.nodeType === 1 ? n : n.parentElement;
+    return !e || e.closest("[data-search-results],.calm-search,.note-share-label,[data-rel-time],.note-read-more,button,.sheet-veil,script,style");
+  };
+  const _veil = () => {
+    if (_done) return; _done = true;
+    const v = document.createElement("div");
+    v.className = "sheet-veil"; v.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 42; i++) {
+      const sp = document.createElement("span");
+      sp.textContent = "inspector-modified \u00b7 not written by Yayo";
+      v.appendChild(sp);
+    }
+    document.body.appendChild(v);
+  };
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (_skip(m.target)) continue;
+      if (m.type === "characterData") { _veil(); return; }
+      const nodes = [...m.addedNodes, ...m.removedNodes];
+      if (nodes.some((n) => !_skip(n) && (n.nodeType === 3 ? n.textContent.trim() : n.nodeType === 1 && !/^(IMG|FIGURE|BR)$/.test(n.tagName) && n.textContent.trim()))) { _veil(); return; }
+    }
+  }).observe(_r, { subtree: true, childList: true, characterData: true });
 })();

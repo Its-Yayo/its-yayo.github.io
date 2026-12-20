@@ -228,7 +228,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=notes4">
+<link rel="stylesheet" href="/style.css?v=final1">
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -246,7 +246,7 @@ ${body}
 <p>&copy; ${year} Yayo</p>
 </footer>
 </div>
-<script src="/site.js?v=notes4" defer></script>
+<script src="/site.js?v=final1" defer></script>
 </body>
 </html>
 `;
@@ -280,9 +280,34 @@ function tagLinks(tags) {
     .join(" ");
 }
 
+
+const PAGE_SIZE = 10;
+function pageCount(n){ return Math.max(1, Math.ceil(n / PAGE_SIZE)); }
+function paginationNav(page, total, base) {
+  if (total <= PAGE_SIZE) return "";
+  const pages = pageCount(total);
+  const href = (p) => p === 1 ? base : `${base}${p}/`;
+  const prev = page > 1 ? `<a class="page-btn" href="${href(page-1)}">&lt; previous</a>` : `<span></span>`;
+  const next = page < pages ? `<a class="page-btn" href="${href(page+1)}">next &gt;</a>` : `<span></span>`;
+  return `<nav class="pagination" aria-label="Pages">${prev}${next}</nav>`;
+}
+function searchBar(kind, items) {
+  const json = JSON.stringify(items).replace(/</g, "\\u003c");
+  return `<form class="calm-search" role="search" data-search="${kind}">
+<input type="search" name="q" placeholder="Search..." aria-label="Search" autocomplete="off">
+<button class="calm-search-clear" type="button" aria-label="Clear search" hidden>&times;</button>
+</form>
+<div class="search-results" data-search-results hidden></div>
+<script type="application/json" data-search-index="${kind}">${json}</script>`;
+}
+function noteDateWords(iso){
+  const d=new Date(iso); const M=["january","february","march","april","may","june","july","august","september","october","november","december"];
+  const S=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+  return `${M[d.getUTCMonth()]} ${S[d.getUTCMonth()]} ${d.getUTCDate()} ${d.getUTCFullYear()} ${iso.slice(0,10)}`;
+}
+
 function blogRows(posts) {
   return [...posts]
-    .reverse()
     .map(
       (p) => `<li class="contents-entry">
 <a class="contents-title" href="/blog/${p.slug}/"><span class="chapter-no">${p.roman}</span><span class="contents-dots" aria-hidden="true"></span><span class="contents-date">${fmtDate(p.date)}</span><span class="contents-name">${escapeHtml(p.title)}</span></a>
@@ -292,14 +317,21 @@ function blogRows(posts) {
     .join("\n");
 }
 
-function blogListPage(posts, category) {
+function blogListPage(posts, category, page = 1) {
   const label = category === "personal" ? "Personal" : "Academic";
+  const all = posts.filter((p) => p.category === category).reverse();
+  const slice = all.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
+  const index = all.map((p) => ({ q: `${p.title} ${p.tags.join(" ")}`, h: `<ol class="contents">${blogRows([p])}</ol>` }));
   const body = `${notesToggle(category)}
 <h1>${label} Blog</h1>
 ${fleuron()}
+${searchBar(category, index)}
+<div data-listing>
 <ol class="contents">
-${blogRows(posts.filter((p) => p.category === category))}
-</ol>`;
+${blogRows(slice)}
+</ol>
+${paginationNav(page, all.length, `/blog/${category}/`)}
+</div>`;
   return layout({
     title: `${label} Blog`,
     current: "/notes/",
@@ -328,6 +360,11 @@ function loadNotes() {
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
+function fmtShortDate(iso) {
+  const d = new Date(iso);
+  const M = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return `${M[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
 function relTime(iso, now = Date.now()) {
   const then = new Date(iso).getTime();
   if (!Number.isFinite(then)) return "";
@@ -338,12 +375,8 @@ function relTime(iso, now = Date.now()) {
   const hr = Math.floor(min / 60);
   if (hr < 24) return `${hr}h`;
   const day = Math.floor(hr / 24);
-  if (day < 7) return `${day}d`;
-  const wk = Math.floor(day / 7);
-  if (wk < 5) return `${wk}w`;
-  const mo = Math.floor(day / 30);
-  if (mo < 12) return `${mo}mo`;
-  return `${Math.floor(day / 365)}y`;
+  if (day <= 30) return `${day}d`;
+  return fmtShortDate(iso);
 }
 
 function fmtDateTime(iso) {
@@ -384,9 +417,10 @@ function noteCard(note, { individual = false } = {}) {
 <img class="note-avatar" src="/images/pfp.jpg?v=4" alt="" width="44" height="44">
 <div class="note-main">
 <p class="note-head"><span class="note-name">Yayo</span> <a class="note-time" href="/notes/${note.id}/" title="${escapeHtml(fmtDateTime(note.date))}"><time datetime="${escapeHtml(note.date)}" data-rel-time="${escapeHtml(note.date)}">${relTime(note.date)}</time></a></p>
-<div class="note-text">
+<div class="note-text${individual ? "" : " note-clamp"}">
 ${noteTextHtml(note.text)}
 </div>
+${individual ? "" : `<p class="note-read-more" hidden><a href="/notes/${note.id}/">..... Read more</a></p>`}
 ${quote ? `${quote}\n` : ""}<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
 </div>
 </article>`;
@@ -404,11 +438,14 @@ ${item("notes", "Notes", "/notes/")}
 </nav>`;
 }
 
-function notesPage(notes) {
+function notesPage(notes, page = 1) {
+  const slice = notes.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
+  const index = notes.map((n) => ({ q: `${n.text} ${n.quote ? n.quote.text : ""} ${noteDateWords(n.date)}`, h: noteCard(n) }));
   const list = notes.length
     ? `<div class="notes-list">
-${notes.map((n) => noteCard(n)).join("\n")}
-</div>`
+${slice.map((n) => noteCard(n)).join("\n")}
+</div>
+${paginationNav(page, notes.length, "/notes/")}`
     : `<p class="coming-soon">No notes yet.</p>`;
   return layout({
     title: "Notes",
@@ -417,12 +454,15 @@ ${notes.map((n) => noteCard(n)).join("\n")}
     description: "Notes: short thoughts from Yayo, as they arrive.",
     og: {
       type: "website",
-      title: "Notes · Yayo's Mind",
+      title: "Notes \u00b7 Yayo's Mind",
       description: "Short thoughts from Yayo, as they arrive.",
       url: `${SITE_URL}/notes/`,
     },
     body: `${notesToggle("notes")}
-${list}`,
+${searchBar("notes", index)}
+<div data-listing>
+${list}
+</div>`,
   });
 }
 
@@ -564,7 +604,10 @@ ${papers
     description: "Publications: the papers from Yayo's master's and PhD, when they exist.",
     body: `<h1>Publications</h1>
 ${fleuron()}
-${list}`,
+${searchBar("publications", papers.map((p) => ({ q: `${p.title} ${p.year || ""} ${p.synopsis || ""}`, h: `<ul class="papers"><li class="paper"><p class="paper-title">${escapeHtml(p.title)}</p><p class="paper-meta">${escapeHtml(p.year || "")}</p><p>${escapeHtml(p.synopsis || "")}</p></li></ul>` })))}
+<div data-listing>
+${list}
+</div>`,
   });
 }
 
@@ -756,10 +799,17 @@ function main() {
 
   write("index.html", landingPage());
   write("about/index.html", aboutPage());
-  write("blog/personal/index.html", blogListPage(posts, "personal"));
-  write("blog/academic/index.html", blogListPage(posts, "academic"));
-  urls.push("/blog/personal/", "/blog/academic/");
-  write("notes/index.html", notesPage(notes));
+  for (const cat of ["personal", "academic"]) {
+    const n = posts.filter((p) => p.category === cat).length;
+    for (let pg = 1; pg <= pageCount(n); pg++) {
+      write(pg === 1 ? `blog/${cat}/index.html` : `blog/${cat}/${pg}/index.html`, blogListPage(posts, cat, pg));
+      urls.push(pg === 1 ? `/blog/${cat}/` : `/blog/${cat}/${pg}/`);
+    }
+  }
+  for (let pg = 1; pg <= pageCount(notes.length); pg++) {
+    write(pg === 1 ? "notes/index.html" : `notes/${pg}/index.html`, notesPage(notes, pg));
+    if (pg > 1) urls.push(`/notes/${pg}/`);
+  }
   for (const note of notes) {
     write(`notes/${note.id}/index.html`, notePage(note));
     urls.push(`/notes/${note.id}/`);

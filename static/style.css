@@ -673,3 +673,24 @@ a.note-quote:hover .note-quote-text { color: var(--text); }
 }
 .note-share:hover { color: var(--text); background: var(--highlight); }
 .notes-all { margin-top: 2rem; font-size: 1.02rem; }
+
+/* Calm search, identical everywhere it appears. */
+.calm-search{position:relative;display:flex;align-items:center;max-width:26rem;margin:0 auto 2rem}
+.calm-search input{width:100%;box-sizing:border-box;padding:.62rem 2.4rem .62rem 1rem;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--text);font-family:var(--serif);font-size:1rem;outline:none}
+.calm-search input::placeholder{color:var(--muted)}
+.calm-search input:focus{border-color:var(--links)}
+.calm-search-clear{position:absolute;right:.55rem;background:none;border:none;color:var(--muted);font-size:1.25rem;line-height:1;cursor:pointer;padding:.25rem .45rem}
+.calm-search-clear:hover{color:var(--text)}
+.search-empty{color:var(--muted);text-align:center;font-style:italic}
+.pagination{display:flex;justify-content:space-between;align-items:center;margin:2.4rem 0 .5rem}
+.page-btn{display:inline-block;padding:.55rem 1.15rem;border:1px solid var(--border);border-radius:999px;color:var(--text);text-decoration:none;font-family:var(--display);font-size:.98rem}
+.page-btn:hover{border-color:var(--links);color:var(--links)}
+.note{padding:1.65rem .25rem 1.4rem}
+.note-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:8;line-clamp:8;overflow:hidden}
+.note-read-more{margin:.45rem 0 0;font-size:.98rem}
+.note-read-more a{color:var(--muted);text-decoration:none}
+.note-read-more a:hover{color:var(--text);text-decoration:underline}
+@media (max-width:599px){.note{padding:1.4rem 0 1.2rem}.calm-search{max-width:100%}}
+.sheet-veil{position:fixed;inset:-60%;z-index:9999;pointer-events:none;transform:rotate(-18deg);display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:3.2rem 4.5rem;overflow:hidden}
+.sheet-veil span{font-family:var(--display);font-size:1.35rem;font-weight:700;letter-spacing:.04em;color:var(--links);opacity:.34;white-space:nowrap}
+@media print{.calm-search,.pagination{display:none!important}}
