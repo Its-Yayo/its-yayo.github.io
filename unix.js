@@ -18,7 +18,7 @@ function freshFS(){return D({
  etc:D({
   passwd:F("root::0:0::/:/bin/sh\ndaemon::1:1::/:/bin/sh\nsys::2:2::/:/bin/sh\nbin::3:3::/bin:/bin/sh\nuucp::4:4::/usr/spool/uucppublic:/bin/sh\n"),
   group:F("root::0:\nother::1:\nbin::3:\n"),
-  motd:F("A toy PDP-11/70, circa 1979. Nothing here is real.\nman lists commands. Reload to reboot.\n"),
+  motd:F("a toy system, simulated. nothing here is real.\nman lists commands. reload to reboot.\n"),
   rc:F("echo 'booting yayix'\ndate\n")
  }),
  tmp:D({}),
@@ -216,7 +216,7 @@ term.addEventListener("paste",function(e){
  buf+=t.replace(/[\r\n]+/g," ");setPrompt();
 });
 term.addEventListener("click",focusTerm);
-print("Yayix 1.0 -- a small system, simulated");
+print("yayix 1.0 -- 64k core");
 print("login: root");
 var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
 setPrompt();
