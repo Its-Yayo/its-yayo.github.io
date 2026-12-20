@@ -3,6 +3,8 @@
    Usage:
      node scripts/add-note.mjs "the note text, verbatim"
      node scripts/add-note.mjs --quote <hash-or-url> "the re-nota text"
+     node scripts/add-note.mjs --image <path> [--image <path> ...] "text"
+   Images: max 8 per note, copied to static/images/notes/.
    Then: npm run build, commit "note", push. The note lives at
    https://its-yayo.github.io/notes/<hash>/ and in /notes/.
    Workflow: Yayo sends "nota: <texto>" or "re-nota <url>: <texto>"
@@ -19,6 +21,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const file = path.join(root, "content/notes.json");
 const args = process.argv.slice(2);
 let quoteRef = null;
+const imagePaths = [];
 const words = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--quote") {
@@ -27,6 +30,10 @@ for (let i = 0; i < args.length; i++) {
       console.error("usage: node scripts/add-note.mjs --quote <hash-or-url> \"note text\"");
       process.exit(1);
     }
+  } else if (args[i] === "--image") {
+    const p = args[++i];
+    if (!p) { console.error("usage: --image <path>"); process.exit(1); }
+    imagePaths.push(p);
   } else {
     words.push(args[i]);
   }
@@ -58,7 +65,26 @@ let id = "";
 do {
   id = Array.from(crypto.randomBytes(8), (b) => alphabet[b % alphabet.length]).join("");
 } while (taken.has(id));
-const note = { id, text, date: new Date().toISOString(), ...(quote ? { quote } : {}) };
+if (imagePaths.length > 8) {
+  console.error("max 8 images per note");
+  process.exit(1);
+}
+const images = [];
+if (imagePaths.length) {
+  const dir = path.join(root, "static/images/notes");
+  fs.mkdirSync(dir, { recursive: true });
+  imagePaths.forEach((src, i) => {
+    const ext = path.extname(src).toLowerCase();
+    if (![".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"].includes(ext) || !fs.existsSync(src)) {
+      console.error(`bad image: ${src}`);
+      process.exit(1);
+    }
+    const name = `${id}-${i + 1}${ext}`;
+    fs.copyFileSync(src, path.join(dir, name));
+    images.push(`/images/notes/${name}`);
+  });
+}
+const note = { id, text, date: new Date().toISOString(), ...(quote ? { quote } : {}), ...(images.length ? { images } : {}) };
 notes.push(note);
 fs.writeFileSync(file, JSON.stringify(notes, null, 2) + "\n");
 console.log(`note ${id} -> https://its-yayo.github.io/notes/${id}/`);

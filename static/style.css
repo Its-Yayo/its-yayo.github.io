@@ -676,9 +676,10 @@ a.note-quote:hover .note-quote-text { color: var(--text); }
 
 /* Calm search, identical everywhere it appears. */
 .calm-search{position:relative;display:flex;align-items:center;max-width:26rem;margin:0 auto 2rem}
-.calm-search input{width:100%;box-sizing:border-box;padding:.62rem 2.4rem .62rem 1rem;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--text);font-family:var(--serif);font-size:1rem;outline:none}
+.calm-search input{width:100%;box-sizing:border-box;padding:.72rem 2.4rem .72rem 1rem;border:1px solid var(--links-soft);border-radius:12px;background:var(--bg-deep);box-shadow:inset 0 1px 4px rgba(0,0,0,.18),0 1px 0 var(--border-soft);color:var(--text);font-family:var(--serif);font-size:1rem;outline:none;-webkit-appearance:none;appearance:none}
+.calm-search input::-webkit-search-cancel-button,.calm-search input::-webkit-search-decoration,.calm-search input::-webkit-search-results-button,.calm-search input::-webkit-search-results-decoration{-webkit-appearance:none;appearance:none;display:none}
 .calm-search input::placeholder{color:var(--muted)}
-.calm-search input:focus{border-color:var(--links)}
+.calm-search input:focus{border-color:var(--links);box-shadow:inset 0 1px 4px rgba(0,0,0,.18),0 0 0 3px var(--border-soft)}
 .calm-search-clear{position:absolute;right:.55rem;background:none;border:none;color:var(--muted);font-size:1.25rem;line-height:1;cursor:pointer;padding:.25rem .45rem}
 .calm-search-clear:hover{color:var(--text)}
 .search-empty{color:var(--muted);text-align:center;font-style:italic}
@@ -693,4 +694,26 @@ a.note-quote:hover .note-quote-text { color: var(--text); }
 @media (max-width:599px){.note{padding:1.4rem 0 1.2rem}.calm-search{max-width:100%}}
 .sheet-veil{position:fixed;inset:-60%;z-index:9999;pointer-events:none;transform:rotate(-18deg);display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:3.2rem 4.5rem;overflow:hidden}
 .sheet-veil span{font-family:var(--display);font-size:1.35rem;font-weight:700;letter-spacing:.04em;color:var(--links);opacity:.34;white-space:nowrap}
-@media print{.calm-search,.pagination{display:none!important}}
+
+/* Note images: WhatsApp/Still mosaic, max 8, lightbox on click. */
+.note-media{display:grid;gap:4px;margin-top:1rem;border-radius:14px;overflow:hidden;border:1px solid var(--border)}
+.note-media-btn{position:relative;display:block;padding:0;border:none;background:var(--bg-deep);cursor:pointer;overflow:hidden;min-width:0}
+.note-media-btn img{display:block;width:100%;height:100%;object-fit:cover}
+.note-media-hidden{display:none}
+.note-media-1{grid-template-columns:1fr}
+.note-media-1 .note-media-btn img{height:auto;max-height:520px;object-fit:cover}
+.note-media-2{grid-template-columns:1fr 1fr;aspect-ratio:4/3}
+.note-media-3{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;aspect-ratio:4/3}
+.note-media-3 .note-media-btn:first-child{grid-row:span 2}
+.note-media-4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;aspect-ratio:4/3}
+.note-media-more{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,9,8,.55);color:#f0eae0;font-family:var(--display);font-size:1.7rem;font-weight:700}
+.note-lightbox{position:fixed;inset:0;z-index:10000;background:rgba(12,11,10,.94);display:flex;align-items:center;justify-content:center}
+.note-lightbox[hidden]{display:none}
+.note-lightbox img{max-width:min(94vw,1200px);max-height:88dvh;object-fit:contain;border-radius:8px}
+.note-lightbox-close,.note-lightbox-prev,.note-lightbox-next{position:absolute;background:rgba(36,33,29,.85);border:1px solid var(--border);color:#e9e2d6;cursor:pointer;border-radius:50%;width:2.7rem;height:2.7rem;font-size:1.35rem;line-height:1;display:flex;align-items:center;justify-content:center}
+.note-lightbox-close{top:1rem;right:1rem}
+.note-lightbox-prev{left:1rem;top:50%;transform:translateY(-50%)}
+.note-lightbox-next{right:1rem;top:50%;transform:translateY(-50%)}
+.note-lightbox-count{position:absolute;bottom:1.1rem;left:50%;transform:translateX(-50%);color:#e9e2d6;font-family:var(--display);font-size:.98rem}
+@media(max-width:599px){.note-lightbox-prev{left:.5rem}.note-lightbox-next{right:.5rem}.note-media{border-radius:12px}}
+@media print{.calm-search,.pagination,.note-lightbox{display:none!important}}

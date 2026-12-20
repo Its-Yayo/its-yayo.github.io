@@ -216,6 +216,56 @@ document.addEventListener("click", (event) => {
   if (reduced.addEventListener) reduced.addEventListener("change", start);
 })();
 
+
+/* Note images lightbox: whole photo, X top right, arrows/swipe/Esc. */
+(() => {
+  let box = null, img = null, count = null, prev = null, next = null;
+  let images = [], at = 0, touchX = null;
+  const show = () => {
+    img.src = images[at];
+    count.textContent = images.length > 1 ? `${at + 1} / ${images.length}` : "";
+    prev.hidden = next.hidden = images.length < 2;
+  };
+  const close = () => { if (box) box.hidden = true; document.body.style.overflow = ""; };
+  const step = (d) => { at = (at + d + images.length) % images.length; show(); };
+  const ensure = () => {
+    if (box) return;
+    box = document.createElement("div");
+    box.className = "note-lightbox"; box.hidden = true;
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Image preview");
+    box.innerHTML = `<button class="note-lightbox-close" type="button" aria-label="Close">&times;</button><button class="note-lightbox-prev" type="button" aria-label="Previous image">&lsaquo;</button><img alt=""><button class="note-lightbox-next" type="button" aria-label="Next image">&rsaquo;</button><span class="note-lightbox-count"></span>`;
+    document.body.appendChild(box);
+    img = box.querySelector("img"); count = box.querySelector(".note-lightbox-count");
+    prev = box.querySelector(".note-lightbox-prev"); next = box.querySelector(".note-lightbox-next");
+    box.querySelector(".note-lightbox-close").addEventListener("click", close);
+    prev.addEventListener("click", (e) => { e.stopPropagation(); step(-1); });
+    next.addEventListener("click", (e) => { e.stopPropagation(); step(1); });
+    box.addEventListener("click", (e) => { if (e.target === box) close(); });
+    box.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+    box.addEventListener("touchend", (e) => {
+      if (touchX === null || images.length < 2) return;
+      const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+      if (Math.abs(dx) > 42) step(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  };
+  document.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-note-image]");
+    if (!btn) return;
+    event.preventDefault();
+    const media = btn.closest("[data-note-media]");
+    images = [...media.querySelectorAll("[data-note-image]")].map((b) => b.getAttribute("data-full"));
+    at = Number(btn.getAttribute("data-note-image")) || 0;
+    ensure(); show(); box.hidden = false; document.body.style.overflow = "hidden";
+    box.querySelector(".note-lightbox-close").focus();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!box || box.hidden) return;
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowLeft" && images.length > 1) step(-1);
+    else if (e.key === "ArrowRight" && images.length > 1) step(1);
+  });
+})();
+
 /* Listing search: one calm component, each listing searches only itself. */
 (() => {
   const form = document.querySelector("[data-search]");
@@ -269,7 +319,7 @@ document.addEventListener("click", (event) => {
   let _done = false;
   const _skip = (n) => {
     const e = n.nodeType === 1 ? n : n.parentElement;
-    return !e || e.closest("[data-search-results],.calm-search,.note-share-label,[data-rel-time],.note-read-more,button,.sheet-veil,script,style");
+    return !e || e.closest("[data-search-results],.calm-search,.note-share-label,[data-rel-time],.note-read-more,button,.sheet-veil,.note-lightbox,script,style");
   };
   const _veil = () => {
     if (_done) return; _done = true;

@@ -228,7 +228,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=final1">
+<link rel="stylesheet" href="/style.css?v=final2">
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -246,7 +246,7 @@ ${body}
 <p>&copy; ${year} Yayo</p>
 </footer>
 </div>
-<script src="/site.js?v=final1" defer></script>
+<script src="/site.js?v=final2" defer></script>
 </body>
 </html>
 `;
@@ -294,7 +294,7 @@ function paginationNav(page, total, base) {
 function searchBar(kind, items) {
   const json = JSON.stringify(items).replace(/</g, "\\u003c");
   return `<form class="calm-search" role="search" data-search="${kind}">
-<input type="search" name="q" placeholder="Search..." aria-label="Search" autocomplete="off">
+<input type="text" inputmode="search" name="q" placeholder="Search..." aria-label="Search" autocomplete="off">
 <button class="calm-search-clear" type="button" aria-label="Clear search" hidden>&times;</button>
 </form>
 <div class="search-results" data-search-results hidden></div>
@@ -323,8 +323,6 @@ function blogListPage(posts, category, page = 1) {
   const slice = all.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
   const index = all.map((p) => ({ q: `${p.title} ${p.tags.join(" ")}`, h: `<ol class="contents">${blogRows([p])}</ol>` }));
   const body = `${notesToggle(category)}
-<h1>${label} Blog</h1>
-${fleuron()}
 ${searchBar(category, index)}
 <div data-listing>
 <ol class="contents">
@@ -342,7 +340,7 @@ ${paginationNav(page, all.length, `/blog/${category}/`)}
 }
 
 /* Notes: short public notes, one card each, every note its own page.
-   Data lives in content/notes.json: [{ id, text, date, quote? }] where id
+   Data lives in content/notes.json: [{ id, text, date, quote?, images? }] (max 8 images) where id
    is a short hash (see scripts/add-note.mjs) and date is ISO with
    timezone. A re-nota carries quote: { id, text, date }, a snapshot of
    the quoted note, preserved even if the original is deleted.
@@ -410,6 +408,21 @@ function noteQuoteHtml(quote) {
 </a>`;
 }
 
+
+function noteImagesHtml(note) {
+  const images = (Array.isArray(note.images) ? note.images : [])
+    .filter((src) => typeof src === "string" && /^\/images\/[a-z0-9._\/-]+$/i.test(src) && !src.includes(".."))
+    .slice(0, 8);
+  if (!images.length) return "";
+  const shown = Math.min(images.length, 4);
+  const extra = images.length - shown;
+  const buttons = images.map((src, i) => {
+    const overlay = extra > 0 && i === 3 ? `<span class="note-media-more">+${extra}</span>` : "";
+    return `<button class="note-media-btn${i >= 4 ? " note-media-hidden" : ""}" type="button" data-note-image="${i}" data-full="${escapeHtml(src)}" aria-label="Open image ${i + 1} of ${images.length}"><img src="${escapeHtml(src)}" alt="" loading="lazy">${overlay}</button>`;
+  }).join("\n");
+  return `<div class="note-media note-media-${shown}" data-note-media>\n${buttons}\n</div>`;
+}
+
 function noteCard(note, { individual = false } = {}) {
   const url = `${SITE_URL}/notes/${note.id}/`;
   const quote = noteQuoteHtml(note.quote);
@@ -421,7 +434,7 @@ function noteCard(note, { individual = false } = {}) {
 ${noteTextHtml(note.text)}
 </div>
 ${individual ? "" : `<p class="note-read-more" hidden><a href="/notes/${note.id}/">..... Read more</a></p>`}
-${quote ? `${quote}\n` : ""}<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
+${noteImagesHtml(note)}${quote ? `${quote}\n` : ""}<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
 </div>
 </article>`;
 }
