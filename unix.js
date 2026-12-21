@@ -10,7 +10,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -24,7 +24,7 @@ function freshFS(){return D({
  }),
  tmp:D({}),
  usr:D({
-  bin:bin(["cc","ld","as","ar","nroff","troff","lint","yacc","lex"]),
+  bin:bin(["ld","as","ar","nroff","troff","lint","yacc","lex"]),
   lib:D({"libc.a":F("!<arch>\n",0o644)}),
   man:D({man1:D({ls:F("LS(1)\n\nls - list contents of directory\n"),ed:F("ED(1)\n\ned - text editor\n")})}),
   spool:D({uucppublic:D({}),mail:D({})}),
@@ -234,6 +234,7 @@ var MAN={
  tar:"TAR(1)\n\ntar key [files]\nkey is c, x, t or r, with v verbose and f archive.\ntar cf /dev/mt0 file ...   write\ntar tf /dev/mt0            list\ntar xf /dev/mt0 [name ...] extract\nno f: the tape /dev/mt0. directories are taken whole",
  dump:"DUMP(8)\n\ndump [level]f archive filesystem\ncopy a filesystem to tape. dump 0f /dev/mt0 /\nlevel 0 is a full dump. the tape must be online",
  restor:"RESTOR(8)\n\nrestor key archive\nkey is r restore, t list, x extract named files, f archive.\nrestor rf /dev/mt0 restores into the current directory",
+ cc:"CC(1)\n\ncc [-c] [-S] [-E] [-O] [-o name] file.c ... [-lm]\nC compiler. cc hello.c makes a.out; ./a.out runs it.\n-c compile only (.o), -S assembly (.s), -E preprocess,\n-o output name, -lm math library (sqrt and friends).\nK&R and ANSI definitions, old style errors",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function panicText(msg){
  dead=true;phase="panic";
@@ -1190,6 +1191,9 @@ function runOne(argv,stdin){
    if(!n)rf+=a+": cannot open\n";
    else if(n.type==="d")rf+=a+": directory\n";
    else if(n.type==="c")rf+=a+": character special ("+n.dev+")\n";
+   else if(ccFileKind(n.content))rf+=a+": "+ccFileKind(n.content)+"\n";
+   else if(/\.c$/.test(a))rf+=a+": c program text\n";
+   else if(/\.s$/.test(a))rf+=a+": assembler program text\n";
    else if(n.mode&0o111)rf+=a+": executable\n";
    else if(!n.content)rf+=a+": empty\n";
    else rf+=a+": ascii text\n";});
@@ -1708,6 +1712,7 @@ function runOne(argv,stdin){
  case "sh":{var shr=runShCommand(args,stdin);
   if(shr.sentinel)return shr.sentinel;
   return (shr.out||"")+(shr.err||"");}
+ case "cc":return runCc(args,stdin);
  case "ed":
   bad=badOpt("","ed [file]");if(bad)return bad;
   if(args.length>1)return usage("ed [file]");
@@ -1745,6 +1750,1540 @@ function statusOf(res,cmd){
  if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|no such process|bad signal|cannot trap|^usage:|^syntax error/.test(res))return 1;
  return 0;
 }
+// ---- cc, a small C compiler, 1979 style. it does not make real
+// pdp-11 code; a.out carries the program and the shell runs it.
+// the experience is the point: cc hello.c, ./a.out, errors and all.
+var CC_BUILTINS=["printf","fprintf","sprintf","puts","putchar","getchar",
+ "scanf","gets","fgets","exit","abort","atoi","atol","atof","abs","labs",
+ "strlen","strcpy","strncpy","strcat","strcmp","strncmp","strchr","strstr",
+ "malloc","calloc","realloc","free","rand","srand","time",
+ "isalpha","isdigit","isspace","isupper","islower","toupper","tolower"];
+var CC_MATH=["sqrt","sin","cos","tan","asin","acos","atan","exp","log",
+ "log10","pow","floor","ceil","fabs","fmod","sinh","cosh","tanh"];
+var CC_HEADERS={"stdio.h":1,"stdlib.h":1,"string.h":1,"math.h":1,
+ "ctype.h":1,"unistd.h":1,"errno.h":1,"limits.h":1,"assert.h":1};
+function ccErr(file,line,msg){return{ccCompile:file+", line "+line+": "+msg+"\n"};}
+function ccWrap(v,type){
+ if(typeof v!=="number"||!isFinite(v))return v;
+ if(!type)return v;
+ var t=type.base||type;
+ if(t==="char")return type.unsigned?(v&255):((v<<24)>>24);
+ if(t==="short"||t==="int")return type.unsigned?(v&65535):((v<<16)>>16);
+ if(t==="long")return type.unsigned?(v>>>0):(v|0);
+ return v;
+}
+function ccIsPtr(v){return !!(v&&typeof v==="object"&&v.__ptr);}
+function ccStrArr(s){
+ var a=[];for(var i=0;i<s.length;i++)a.push(s.charCodeAt(i)&255);
+ a.push(0);return{__ptr:1,arr:a,off:0,et:{base:"char"}};
+}
+function ccPtrStr(v){
+ if(v===null||v===undefined||v===0)return "(null)";
+ if(typeof v==="string")return v;
+ if(ccIsPtr(v)&&v.arr){
+  var s="";for(var i=v.off;i<v.arr.length;i++){
+   var c=v.arr[i];if(!c)break;
+   s+=String.fromCharCode(typeof c==="number"?c&255:63);}
+  return s;}
+ return String(v);
+}
+function ccNum(v){
+ if(ccIsPtr(v))return 4096+(v.off||0)*2;
+ if(v&&v.__struct)return 8192;
+ if(typeof v==="string")return v.length;
+ return +v||0;
+}
+function ccTruthy(v){return ccIsPtr(v)?true:ccNum(v)!==0;}
+function ccTypeSize(t){
+ if(!t)return 2;if(t.ptr)return 2;
+ switch(t.base){case "char":return 1;case "short":case "int":return 2;
+  case "long":case "float":return 4;case "double":return 8;
+  case "void":return 0;case "struct":return t.size||8;default:return 2;}
+}
+// preprocessor: includes, defines, conditionals. line numbers stay put.
+function ccPreprocess(src,file,defines,depth){
+ depth=depth||0;
+ var lines=src.split("\n"),out=[],cond=[];
+ function active(){return cond.every(function(c){return c.on;});}
+ function evalCond(expr,line){
+  expr=expr.replace(/defined\s*\(\s*(\w+)\s*\)/g,function(m,n){
+   return defines[n]!==undefined?"1":"0";});
+  expr=expr.replace(/defined\s+(\w+)/g,function(m,n){
+   return defines[n]!==undefined?"1":"0";});
+  expr=expr.replace(/[A-Za-z_]\w*/g,function(n){
+   var d=defines[n];
+   return d!==undefined&&/^-?\d+$/.test(String(d).trim())?d:"0";});
+  if(!/^[\d\s()!&|<>=+\-*\/%]+$/.test(expr))return false;
+  try{return !!Function("return ("+expr+")")();}
+  catch(e){throw ccErr(file,line,"bad #if");}
+ }
+ for(var i=0;i<lines.length;i++){
+  var line=lines[i],m=line.match(/^\s*#\s*(\w+)\s*(.*)$/);
+  if(!m){out.push(active()?line:"");continue;}
+  var dir=m[1],rest=m[2]||"";
+  if(dir==="ifdef"||dir==="ifndef"){
+   var nm=rest.trim().split(/\s/)[0],has=defines[nm]!==undefined;
+   cond.push({on:active()&&(dir==="ifdef"?has:!has),taken:has,parent:active()});
+  }else if(dir==="if"){
+   var v=active()&&evalCond(rest,i+1);
+   cond.push({on:v,taken:v,parent:active()});
+  }else if(dir==="elif"){
+   var c=cond[cond.length-1];if(!c)throw ccErr(file,i+1,"#elif without #if");
+   c.on=c.parent&&!c.taken&&evalCond(rest,i+1);if(c.on)c.taken=true;
+  }else if(dir==="else"){
+   var c2=cond[cond.length-1];if(!c2)throw ccErr(file,i+1,"#else without #if");
+   c2.on=c2.parent&&!c2.taken;c2.taken=true;
+  }else if(dir==="endif"){
+   if(!cond.pop())throw ccErr(file,i+1,"#endif without #if");
+  }else if(!active()){
+   // skipped
+  }else if(dir==="include"){
+   var im=rest.match(/<([^>]+)>/)||rest.match(/"([^"]+)"/);
+   if(!im)throw ccErr(file,i+1,"bad include");
+   if(rest.indexOf("<")>=0){
+    if(!CC_HEADERS[im[1]])
+     throw ccErr(file,i+1,"cannot find include file "+im[1]);
+   }else{
+    var inc=nodeAt(im[1]);
+    if(!inc||inc.type!=="f")
+     throw ccErr(file,i+1,"cannot find include file "+im[1]);
+    if(depth>8)throw ccErr(file,i+1,"include nested too deep");
+    var sub=ccPreprocess(inc.content,im[1],defines,depth+1);
+    out.push(sub.split("\n").join("\n"));
+   }
+  }else if(dir==="define"){
+   var dm=rest.match(/^([A-Za-z_]\w*)(\(([^)]*)\))?\s*(.*)$/);
+   if(!dm)throw ccErr(file,i+1,"bad #define");
+   if(dm[2]!==undefined&&rest[dm[1].length]==="(")
+    defines[dm[1]]={params:dm[3].trim()?dm[3].split(",").map(function(s){
+     return s.trim();}):[],body:dm[4]||""};
+   else defines[dm[1]]=dm[4]||"";
+  }else if(dir==="undef"){
+   delete defines[rest.trim().split(/\s/)[0]];
+  }else if(dir==="error"){
+   throw ccErr(file,i+1,rest||"error");
+  }else if(dir==="pragma"||dir==="line"){
+   // ignored, as they were
+  }else throw ccErr(file,i+1,"bad directive #"+dir);
+  out.push("");
+ }
+ if(cond.length)throw ccErr(file,lines.length,"unterminated conditional");
+ return out.join("\n");
+}
+function ccExpandDefines(text,defines){
+ // for -E: expand object macros outside strings, roughly like cpp
+ return text.split("\n").map(function(line){
+  return line.replace(/("(?:[^"\\]|\\.)*")|([A-Za-z_]\w*)/g,
+   function(m,str,name){
+    if(str||defines[name]===undefined||typeof defines[name]!=="string")
+     return m;
+    return defines[name];});
+ }).join("\n");
+}
+function ccTokenize(src,file,defines){
+ var toks=[],i=0,line=1;
+ function push(k,v,ln){toks.push({k:k,v:v,line:ln||line,file:file});}
+ while(i<src.length){
+  var c=src[i];
+  if(c==="\n"){line++;i++;continue;}
+  if(/\s/.test(c)){i++;continue;}
+  if(c==="/"&&src[i+1]==="*"){
+   var end=src.indexOf("*/",i+2);
+   if(end<0)throw ccErr(file,line,"unterminated comment");
+   line+=src.slice(i,end).split("\n").length-1;i=end+2;continue;}
+  if(/[A-Za-z_]/.test(c)){
+   var j=i;while(j<src.length&&/[\w]/.test(src[j]))j++;
+   push("id",src.slice(i,j));i=j;continue;}
+  if(/[0-9]/.test(c)||(c==="."&&/[0-9]/.test(src[i+1]||""))){
+   var num=src.slice(i).match(
+    /^0[xX][0-9a-fA-F]+[lLuU]*|^\d+\.\d*(?:[eE][+-]?\d+)?[fFlL]?|^\.\d+(?:[eE][+-]?\d+)?[fFlL]?|^\d+(?:[eE][+-]?\d+)[fFlL]?|^0[0-7]*[lLuU]*|^[1-9]\d*[lLuU]*/)[0];
+   var isFloat=/[.eE]/.test(num)&&!/^0[xX]/.test(num);
+   var val=isFloat?parseFloat(num):
+    /^0[xX]/.test(num)?parseInt(num,16):
+    /^0[0-7]+/.test(num)&&num.length>1?parseInt(num,8):parseInt(num,10);
+   push("num",{v:val,float:isFloat,long:/[lL]/.test(num)});i+=num.length;continue;}
+  if(c==='"'||c==="'"){
+   var q=c,s="",startLine=line;i++;
+   while(i<src.length&&src[i]!==q){
+    if(src[i]==="\n")throw ccErr(file,startLine,
+     q==='"'?"unterminated string":"unterminated character constant");
+    if(src[i]==="\\"){
+     var e=src[++i];
+     var esc={n:10,t:9,r:13,0:0,"\\":92,"'":39,'"':34,a:7,b:8,f:12,v:11};
+     if(e>="0"&&e<="7"){
+      var oct=e;while(oct.length<3&&/[0-7]/.test(src[i+1]||""))oct+=src[++i];
+      s+=String.fromCharCode(parseInt(oct,8));}
+     else if(e==="x"){
+      var hex="";while(/[0-9a-fA-F]/.test(src[i+1]||""))hex+=src[++i];
+      s+=String.fromCharCode(parseInt(hex||"0",16));}
+     else s+=String.fromCharCode(esc[e]!==undefined?esc[e]:e.charCodeAt(0));
+     i++;
+    }else s+=src[i++];
+   }
+   if(i>=src.length)throw ccErr(file,startLine,"unterminated string");
+   i++;
+   if(q==='"')push("str",s,startLine);
+   else push("num",{v:s.length?s.charCodeAt(0):0,float:false},startLine);
+   continue;}
+  var three=src.slice(i,i+3),two=src.slice(i,i+2);
+  if(["<<=",">>="].indexOf(three)>=0){push("op",three);i+=3;continue;}
+  if(["++","--","->","<=",">=","==","!=","&&","||","<<",">>",
+      "+=","-=","*=","/=","%=","&=","|=","^="].indexOf(two)>=0){
+   push("op",two);i+=2;continue;}
+  if("+-*/%<>=!~&|^?:;,()[]{} .".replace(" ","").indexOf(c)>=0){
+   push("op",c);i++;continue;}
+  throw ccErr(file,line,"bad character "+c);
+ }
+ push("eof","",line);
+ // macro expansion on tokens
+ for(var pass=0;pass<8;pass++){
+  var changed=false,out=[];
+  for(var ti=0;ti<toks.length;ti++){
+   var t=toks[ti];
+   if(t.k==="id"&&defines[t.v]!==undefined){
+    var d=defines[t.v];
+    if(typeof d==="string"){
+     changed=true;
+     var sub=ccTokenizeRaw(d,t.file,t.line);
+     out=out.concat(sub);continue;
+    }else if(d&&d.params&&toks[ti+1]&&toks[ti+1].v==="("){
+     changed=true;
+     var args=[],cur=[],depth=0;ti++;
+     for(ti++;ti<toks.length;ti++){
+      var tt=toks[ti];
+      if(tt.v==="(")depth++;
+      if(tt.v===")"){if(depth===0)break;depth--;}
+      if(tt.v===","&&depth===0){args.push(cur);cur=[];continue;}
+      cur.push(tt);}
+     if(cur.length||args.length)args.push(cur);
+     var body=ccTokenizeRaw(d.body,t.file,t.line);
+     body.forEach(function(bt){
+      var pi=d.params.indexOf(bt.v);
+      if(bt.k==="id"&&pi>=0)out=out.concat(args[pi]||[]);
+      else out.push(bt);});
+     continue;
+    }
+   }
+   out.push(t);
+  }
+  toks=out;
+  if(!changed)break;
+ }
+ return toks;
+}
+function ccTokenizeRaw(text,file,line){
+ // tokenize a macro body without expanding further
+ var saveLine=line;
+ var toks=ccTokenizeNoMacro(text,file);
+ toks.forEach(function(t){t.line=saveLine;});
+ return toks.filter(function(t){return t.k!=="eof";});
+}
+function ccTokenizeNoMacro(src,file){
+ // same lexer, no defines: reuse by passing empty defines is recursive,
+ // so this is a thin wrapper around the main lexer with a flag
+ return ccLex(src,file);
+}
+function ccLex(src,file){
+ // minimal lexer for macro bodies (ids, numbers, strings, ops)
+ var toks=[],i=0;
+ while(i<src.length){
+  var c=src[i];
+  if(/\s/.test(c)){i++;continue;}
+  if(/[A-Za-z_]/.test(c)){var j=i;
+   while(j<src.length&&/\w/.test(src[j]))j++;
+   toks.push({k:"id",v:src.slice(i,j),line:1,file:file});i=j;continue;}
+  if(/[0-9]/.test(c)){var m=src.slice(i).match(/^[\w.]+/)[0];
+   toks.push({k:"num",v:{v:parseFloat(m)||0,float:/[.eE]/.test(m)},
+    line:1,file:file});i+=m.length;continue;}
+  if(c==='"'){var e=src.indexOf('"',i+1);if(e<0)e=src.length;
+   toks.push({k:"str",v:src.slice(i+1,e),line:1,file:file});i=e+1;continue;}
+  var two=src.slice(i,i+2);
+  if(["++","--","->","<=",">=","==","!=","&&","||","<<",">>",
+      "+=","-=","*=","/=","%=","&=","|=","^="].indexOf(two)>=0){
+   toks.push({k:"op",v:two,line:1,file:file});i+=2;continue;}
+  toks.push({k:"op",v:c,line:1,file:file});i++;
+ }
+ toks.push({k:"eof",v:"",line:1,file:file});
+ return toks;
+}
+var CC_TYPES=["void","char","short","int","long","float","double",
+ "unsigned","signed","struct","union","enum","typedef","static","extern",
+ "register","const","volatile","auto"];
+function ccParser(toks,prog){
+ var p={toks:toks,i:0,prog:prog};
+ p.peek=function(n){return toks[Math.min(p.i+(n||0),toks.length-1)];};
+ p.next=function(){return toks[p.i++];};
+ p.at=function(v){var t=p.peek();return t.v===v&&t.k!=="str"&&t.k!=="num";};
+ p.eat=function(v){if(p.at(v)){p.i++;return true;}return false;};
+ p.expect=function(v){
+  if(!p.eat(v)){var t=p.peek();
+   throw ccErr(t.file,t.line,"syntax error");}};
+ p.isTypeStart=function(){
+  var t=p.peek();
+  return t.k==="id"&&(CC_TYPES.indexOf(t.v)>=0||!!prog.typedefs[t.v]);};
+ p.parseType=function(){
+  var base=null,storage=null,unsigned=false,structName=null,isTypedef=false;
+  while(p.peek().k==="id"){
+   var w=p.peek().v;
+   if(w==="typedef"){isTypedef=true;p.next();}
+   else if(w==="static"||w==="extern"||w==="register"||w==="auto"){
+    storage=w;p.next();}
+   else if(w==="const"||w==="volatile"){p.next();}
+   else if(w==="unsigned"){unsigned=true;p.next();
+    if(!base)base="int";}
+   else if(w==="signed"){p.next();}
+   else if(w==="struct"||w==="union"){
+    p.next();
+    if(p.peek().k==="id")structName=p.next().v;
+    if(p.at("{")){
+     p.next();var fields=[];
+     while(!p.at("}")){
+      var ft=p.parseType();
+      while(true){
+       var fd=p.parseDeclarator(ft,true);
+       if(p.eat(":")){ // bit field, skip width
+        if(p.peek().k==="num")p.next();}
+       if(fd.name)fields.push({name:fd.name,type:fd.type,dims:fd.dims});
+       if(!p.eat(","))break;}
+      p.expect(";");
+     }
+     p.expect("}");
+     var sz=fields.reduce(function(a,f){
+      return a+ccTypeSize(f.type)*(f.dims&&f.dims[0]?f.dims[0]:1);},0);
+     if(structName)prog.structs[structName]={fields:fields,size:sz};
+     else structName="anon"+Object.keys(prog.structs).length,
+      prog.structs[structName]={fields:fields,size:sz};
+    }
+    base="struct";
+   }
+   else if(w==="enum"){
+    p.next();
+    if(p.peek().k==="id")p.next();
+    if(p.at("{")){
+     p.next();var val=0;
+     while(!p.at("}")){
+      var en=p.next();
+      if(en.k!=="id")throw ccErr(en.file,en.line,"syntax error");
+      if(p.eat("=")){
+       var ev=p.parseAssign();
+       val=ccConstEval(ev,prog);}
+      prog.enums[en.v]=val++;
+      if(!p.eat(","))break;
+     }
+     p.expect("}");
+    }
+    base="int";
+   }
+   else if(["void","char","short","int","long","float","double"]
+     .indexOf(w)>=0){
+    if(w==="long"&&base==="long")base="long";
+    else if(base==="long"&&w==="int")base="long";
+    else if(base==="short"&&w==="int")base="short";
+    else base=w;
+    p.next();
+   }
+   else if(prog.typedefs[w]&&!base){
+    var td=prog.typedefs[w];base=td.base;structName=td.structName;
+    unsigned=td.unsigned;p.next();
+    // pointer-ness of typedef handled by declarator merge below
+    if(td.ptr)p.pendingPtr=(p.pendingPtr||0)+td.ptr;
+   }
+   else break;
+  }
+  return{base:base||"int",unsigned:unsigned,structName:structName,
+   storage:storage,typedef:isTypedef,ptr:0};
+ };
+ p.parseDeclarator=function(type,abstractOk){
+  var ptr=p.pendingPtr||0;p.pendingPtr=0;
+  while(p.eat("*")){ptr++;
+   while(p.peek().v==="const"||p.peek().v==="volatile")p.next();}
+  var name=null,line=p.peek().line,file=p.peek().file;
+  if(p.at("(")){
+   // could be parenthesized declarator or function params (abstract)
+   var save=p.i;
+   p.next();
+   if(p.at("*")){
+    var inner=p.parseDeclarator(type,true);
+    p.expect(")");
+    name=inner.name;ptr+=inner.type.ptr||0;
+   }else{p.i=save;}
+  }
+  if(!name&&p.peek().k==="id"){name=p.next().v;}
+  var dims=[],isFunc=false,params=null;
+  while(true){
+   if(p.eat("[")){
+    if(p.at("]"))dims.push(null);
+    else dims.push(ccConstEval(p.parseAssign(),prog));
+    p.expect("]");
+   }else if(p.at("(")){
+    isFunc=true;params=p.parseParams();
+   }else break;
+  }
+  var t={base:type.base,unsigned:type.unsigned,
+   structName:type.structName,storage:type.storage,ptr:ptr,
+   size:type.structName&&prog.structs[type.structName]?
+    prog.structs[type.structName].size:undefined};
+  return{name:name,type:t,dims:dims,isFunc:isFunc,params:params,
+   line:line,file:file};
+ };
+ p.parseParams=function(){
+  p.expect("(");
+  var params=[];
+  if(p.eat(")"))return params;
+  if(p.peek().v==="void"&&p.peek(1).v===")"){p.next();p.next();return params;}
+  while(true){
+   if(p.at("...")){p.next();break;}
+   if(p.isTypeStart()){
+    var pt=p.parseType();
+    var pd=p.parseDeclarator(pt,true);
+    params.push({name:pd.name,type:pd.type,dims:pd.dims});
+   }else if(p.peek().k==="id"){
+    // K&R name only, type comes later
+    params.push({name:p.next().v,type:null});
+   }else{var t=p.peek();throw ccErr(t.file,t.line,"syntax error");}
+   if(!p.eat(","))break;
+  }
+  p.expect(")");
+  return params;
+ };
+ p.parseInitializer=function(){
+  if(p.at("{")){
+   p.next();var items=[];
+   while(!p.at("}")){
+    items.push(p.parseInitializer());
+    if(!p.eat(","))break;
+    if(p.at("}"))break;}
+   p.expect("}");
+   return{k:"initlist",items:items};
+  }
+  return p.parseAssign();
+ };
+ p.parseDeclList=function(type){
+  var decls=[];
+  while(true){
+   var d=p.parseDeclarator(type,false);
+   var init=null;
+   if(p.eat("="))init=p.parseInitializer();
+   decls.push({name:d.name,type:d.type,dims:d.dims,init:init,
+    isFunc:d.isFunc,params:d.params,line:d.line,file:d.file});
+   if(!p.eat(","))break;
+  }
+  return decls;
+ };
+ p.parseBlock=function(){
+  p.expect("{");
+  var stmts=[];
+  while(!p.at("}")){
+   if(p.peek().k==="eof"){var t=p.peek();
+    throw ccErr(t.file,t.line,"syntax error");}
+   stmts.push(p.parseStmt());
+  }
+  p.expect("}");
+  return{k:"block",stmts:stmts};
+ };
+ p.parseStmt=function(){
+  var t=p.peek();
+  if(p.at("{"))return p.parseBlock();
+  if(p.eat(";"))return{k:"empty"};
+  if(t.k==="id"){
+   switch(t.v){
+    case "if":p.next();p.expect("(");var c=p.parseExpr();p.expect(")");
+     var th=p.parseStmt(),el=null;
+     if(p.peek().v==="else"){p.next();el=p.parseStmt();}
+     return{k:"if",cond:c,then:th,els:el,line:t.line,file:t.file};
+    case "while":p.next();p.expect("(");var c2=p.parseExpr();p.expect(")");
+     return{k:"while",cond:c2,body:p.parseStmt(),line:t.line,file:t.file};
+    case "do":p.next();var b=p.parseStmt();
+     if(p.peek().v!=="while")throw ccErr(t.file,t.line,"syntax error");
+     p.next();p.expect("(");var c3=p.parseExpr();p.expect(")");
+     p.expect(";");
+     return{k:"do",cond:c3,body:b,line:t.line,file:t.file};
+    case "for":p.next();p.expect("(");
+     var init=null;
+     if(p.isTypeStart()){var ft=p.parseType();
+      init={k:"decl",decls:p.parseDeclList(ft)};p.expect(";");}
+     else if(!p.eat(";")){init={k:"expr",expr:p.parseExpr()};p.expect(";");}
+     var fc=null;
+     if(!p.at(";"))fc=p.parseExpr();
+     p.expect(";");
+     var step=null;
+     if(!p.at(")"))step=p.parseExpr();
+     p.expect(")");
+     return{k:"for",init:init,cond:fc,step:step,body:p.parseStmt(),
+      line:t.line,file:t.file};
+    case "switch":p.next();p.expect("(");var sc=p.parseExpr();p.expect(")");
+     return{k:"switch",cond:sc,body:p.parseStmt(),line:t.line,file:t.file};
+    case "case":p.next();var cv=p.parseAssign();p.expect(":");
+     return{k:"case",value:cv,line:t.line,file:t.file};
+    case "default":p.next();p.expect(":");
+     return{k:"default",line:t.line,file:t.file};
+    case "break":p.next();p.expect(";");return{k:"break"};
+    case "continue":p.next();p.expect(";");return{k:"continue"};
+    case "return":p.next();
+     var rv=p.at(";")?null:p.parseExpr();p.expect(";");
+     return{k:"return",expr:rv,line:t.line,file:t.file};
+    case "goto":throw ccErr(t.file,t.line,"goto not implemented");
+   }
+  }
+  if(p.isTypeStart()){
+   var dt=p.parseType();
+   if(p.eat(";"))return{k:"empty"};
+   var decls=p.parseDeclList(dt);
+   p.expect(";");
+   return{k:"decl",decls:decls,storage:dt.storage};
+  }
+  var e=p.parseExpr();
+  p.expect(";");
+  return{k:"expr",expr:e};
+ };
+ // expressions
+ p.parseExpr=function(){
+  var e=p.parseAssign();
+  while(p.eat(","))e={k:"comma",l:e,r:p.parseAssign()};
+  return e;
+ };
+ p.parseAssign=function(){
+  var e=p.parseTernary();
+  var t=p.peek();
+  if(t.k==="op"&&["=","+=","-=","*=","/=","%=","&=","|=","^=","<<=",">>="]
+    .indexOf(t.v)>=0){
+   p.next();
+   return{k:"assign",op:t.v,l:e,r:p.parseAssign(),
+    line:t.line,file:t.file};}
+  return e;
+ };
+ p.parseTernary=function(){
+  var e=p.parseBinary(1);
+  if(p.eat("?")){
+   var a=p.parseExpr();p.expect(":");
+   return{k:"ternary",cond:e,then:a,els:p.parseTernary()};}
+  return e;
+ };
+ var PRECEDENCE={"||":1,"&&":2,"|":3,"^":4,"&":5,"==":6,"!=":6,
+  "<":7,"<=":7,">":7,">=":7,"<<":8,">>":8,"+":9,"-":9,
+  "*":10,"/":10,"%":10};
+ p.parseBinary=function(minPrec){
+  var e=p.parseUnary();
+  while(true){
+   var t=p.peek(),prec=t.k==="op"?PRECEDENCE[t.v]:0;
+   if(!prec||prec<minPrec)break;
+   p.next();
+   var r=p.parseBinary(prec+1);
+   e={k:"binary",op:t.v,l:e,r:r,line:t.line,file:t.file};
+  }
+  return e;
+ };
+ p.parseUnary=function(){
+  var t=p.peek();
+  if(t.k==="op"&&["++","--","!","~","-","+","*","&"].indexOf(t.v)>=0){
+   p.next();
+   return{k:"unary",op:t.v,expr:p.parseUnary(),line:t.line,file:t.file};}
+  if(t.k==="id"&&t.v==="sizeof"){
+   p.next();
+   if(p.at("(")){
+    var save=p.i;p.next();
+    if(p.isTypeStart()){
+     var st=p.parseType();
+     var sd=p.parseDeclarator(st,true);
+     p.expect(")");
+     return{k:"sizeof",type:sd.type,dims:sd.dims};}
+    p.i=save;
+   }
+   return{k:"sizeof",expr:p.parseUnary()};
+  }
+  if(p.at("(")){
+   var save2=p.i;p.next();
+   if(p.isTypeStart()){
+    var ct=p.parseType();
+    var cd=p.parseDeclarator(ct,true);
+    if(p.eat(")"))
+     return{k:"cast",type:cd.type,expr:p.parseUnary(),
+      line:t.line,file:t.file};
+   }
+   p.i=save2;
+  }
+  return p.parsePostfix();
+ };
+ p.parsePostfix=function(){
+  var e=p.parsePrimary();
+  while(true){
+   var t=p.peek();
+   if(p.eat("[")){
+    var idx=p.parseExpr();p.expect("]");
+    e={k:"index",base:e,index:idx,line:t.line,file:t.file};}
+   else if(p.at("(")){
+    p.next();var args=[];
+    if(!p.at(")")){
+     while(true){args.push(p.parseAssign());
+      if(!p.eat(","))break;}}
+    p.expect(")");
+    e={k:"call",callee:e,args:args,line:t.line,file:t.file};}
+   else if(p.eat(".")){
+    var m=p.next();
+    if(m.k!=="id")throw ccErr(m.file,m.line,"syntax error");
+    e={k:"member",base:e,name:m.v,arrow:false};}
+   else if(p.eat("->")){
+    var m2=p.next();
+    if(m2.k!=="id")throw ccErr(m2.file,m2.line,"syntax error");
+    e={k:"member",base:e,name:m2.v,arrow:true};}
+   else if(p.at("++")||p.at("--")){
+    e={k:"postfix",op:p.next().v,expr:e};}
+   else break;
+  }
+  return e;
+ };
+ p.parsePrimary=function(){
+  var t=p.next();
+  if(t.k==="num")return{k:"num",v:t.v.v,float:t.v.float,long:t.v.long,
+   line:t.line,file:t.file};
+  if(t.k==="str"){
+   var s=t.v;
+   while(p.peek().k==="str")s+=p.next().v;
+   return{k:"str",v:s,line:t.line,file:t.file};}
+  if(t.k==="id")return{k:"id",name:t.v,line:t.line,file:t.file};
+  if(t.v==="("){
+   var e=p.parseExpr();p.expect(")");
+   return{k:"paren",expr:e};}
+  throw ccErr(t.file,t.line,"syntax error");
+ };
+ return p;
+}
+function ccConstEval(node,prog){
+ // constant expressions for enum, array sizes, case labels
+ if(!node)return 0;
+ switch(node.k){
+  case "num":return node.v;
+  case "id":return prog&&prog.enums[node.name]!==undefined?
+   prog.enums[node.name]:0;
+  case "paren":return ccConstEval(node.expr,prog);
+  case "unary":{
+   var v=ccConstEval(node.expr,prog);
+   return node.op==="-"?-v:node.op==="!"?!v:node.op==="~"?~v:v;}
+  case "binary":{
+   var l=ccConstEval(node.l,prog),r=ccConstEval(node.r,prog);
+   switch(node.op){
+    case "+":return l+r;case "-":return l-r;case "*":return l*r;
+    case "/":return r?Math.trunc(l/r):0;case "%":return r?l%r:0;
+    case "<<":return l<<r;case ">>":return l>>r;
+    case "&":return l&r;case "|":return l|r;case "^":return l^r;
+    case "==":return l===r?1:0;case "!=":return l!==r?1:0;
+    case "<":return l<r?1:0;case ">":return l>r?1:0;
+    case "<=":return l<=r?1:0;case ">=":return l>=r?1:0;
+   }return 0;}
+  case "sizeof":return ccTypeSize(node.type);
+ }
+ return 0;
+}
+function ccParseProgram(sources,defines){
+ var prog={funcs:{},globals:[],structs:{},typedefs:{},enums:{},
+  protos:{},strings:[]};
+ sources.forEach(function(src){
+  var defs=Object.assign({},defines);
+  var text=ccPreprocess(src.text,src.name,defs,0);
+  var toks=ccTokenize(text,src.name,defs);
+  var p=ccParser(toks,prog);
+  while(p.peek().k!=="eof"){
+   if(p.eat(";"))continue;
+   var type=p.isTypeStart()?p.parseType():
+    {base:"int",unsigned:false,structName:null,storage:null,ptr:0};
+   if(p.eat(";"))continue;
+   var first=p.parseDeclarator(type,false);
+   if(first.isFunc&&(p.at("{")||p.isTypeStart())){
+    // function definition, ANSI or K&R
+    var params=first.params||[];
+    if(p.isTypeStart()){
+     // K&R parameter declarations
+     while(p.isTypeStart()){
+      var kt=p.parseType();
+      var kdecls=p.parseDeclList(kt);
+      p.expect(";");
+      kdecls.forEach(function(kd){
+       params.forEach(function(pr){
+        if(pr.name===kd.name){pr.type=kd.type;pr.dims=kd.dims;}});});
+     }
+    }
+    params.forEach(function(pr){
+     if(!pr.type)pr.type={base:"int",ptr:0};});
+    var body=p.parseBlock();
+    if(prog.funcs[first.name])
+     throw ccErr(first.file,first.line,first.name+" redefined");
+    prog.funcs[first.name]={name:first.name,params:params,body:body,
+     retType:first.type,line:first.line,file:first.file};
+    continue;
+   }
+   // declaration list, first already parsed
+   var decls=[{name:first.name,type:first.type,dims:first.dims,
+    isFunc:first.isFunc,params:first.params,init:null,
+    line:first.line,file:first.file}];
+   if(p.eat("="))decls[0].init=p.parseInitializer();
+   while(p.eat(",")){
+    var d=p.parseDeclarator(type,false);
+    var dd={name:d.name,type:d.type,dims:d.dims,isFunc:d.isFunc,
+     params:d.params,init:null,line:d.line,file:d.file};
+    if(p.eat("="))dd.init=p.parseInitializer();
+    decls.push(dd);
+   }
+   p.expect(";");
+   decls.forEach(function(d){
+    if(!d.name)return;
+    if(type.typedef){
+     prog.typedefs[d.name]={base:d.type.base,ptr:d.type.ptr,
+      unsigned:d.type.unsigned,structName:d.type.structName};
+    }else if(d.isFunc){
+     prog.protos[d.name]=d;
+    }else if(type.storage!=="extern"||d.init){
+     prog.globals.push(d);
+    }});
+  }
+ });
+ return prog;
+}
+// walk AST collecting calls and identifiers for link/undefined checks
+function ccWalk(node,fn){
+ if(!node||typeof node!=="object")return;
+ fn(node);
+ Object.keys(node).forEach(function(k){
+  var v=node[k];
+  if(Array.isArray(v))v.forEach(function(x){ccWalk(x,fn);});
+  else if(v&&typeof v==="object"&&v.k)ccWalk(v,fn);
+ });
+}
+function ccCheckProgram(prog,libs,link){
+ var undefinedSyms=[];
+ Object.keys(prog.funcs).forEach(function(fname){
+  var f=prog.funcs[fname],declared={};
+  f.params.forEach(function(pr){if(pr.name)declared[pr.name]=1;});
+  prog.globals.forEach(function(g){declared[g.name]=1;});
+  Object.keys(prog.enums).forEach(function(e){declared[e]=1;});
+  ccWalk(f.body,function(n){
+   if(n.k==="decl")n.decls.forEach(function(d){
+    if(d.name)declared[d.name]=1;});
+  });
+  var calleeNodes=[];
+  ccWalk(f.body,function(n){
+   if(n.k==="call")calleeNodes.push(n.callee);});
+  ccWalk(f.body,function(n){
+   if(n.k==="call"&&n.callee.k==="id"){
+    var name=n.callee.name;
+    if(prog.funcs[name]||CC_BUILTINS.indexOf(name)>=0)return;
+    if(CC_MATH.indexOf(name)>=0){
+     if(link&&libs.indexOf("m")<0&&undefinedSyms.indexOf(name)<0)
+      undefinedSyms.push(name);
+     return;}
+    if(link&&undefinedSyms.indexOf(name)<0)undefinedSyms.push(name);
+   }
+   if(n.k==="id"&&calleeNodes.indexOf(n)<0){
+    var nm=n.name;
+    if(declared[nm]||prog.funcs[nm]||CC_BUILTINS.indexOf(nm)>=0||
+       CC_MATH.indexOf(nm)>=0||prog.protos[nm])return;
+    throw ccErr(n.file||f.file,n.line||f.line,nm+" undefined");
+   }
+  });
+ });
+ if(link&&!prog.funcs.main&&undefinedSyms.indexOf("main")<0)
+  undefinedSyms.push("main");
+ return undefinedSyms;
+}
+// the a.out interpreter
+function ccScope(parent){return{vars:{},parent:parent||null};}
+function ccLookup(scope,name){
+ for(var s=scope;s;s=s.parent)
+  if(Object.prototype.hasOwnProperty.call(s.vars,name))return s.vars[name];
+ return null;
+}
+function ccZeroValue(type,dims,prog){
+ if(dims&&dims.length){
+  var n=dims[0]||0,arr=[];
+  for(var i=0;i<n;i++)
+   arr.push(dims.length>1?ccZeroValue(type,dims.slice(1),prog):
+    type.base==="struct"&&!type.ptr?ccZeroStruct(type,prog):0);
+  return{__ptr:1,arr:arr,off:0,et:type,isArray:true,len:n};
+ }
+ if(type.base==="struct"&&!type.ptr)return ccZeroStruct(type,prog);
+ return 0;
+}
+function ccZeroStruct(type,prog){
+ var def=prog.structs[type.structName]||{fields:[]},fields={},types={};
+ def.fields.forEach(function(f){
+  fields[f.name]=ccZeroValue(f.type,f.dims,prog);types[f.name]=f.type;});
+ return{__struct:1,fields:fields,types:types};
+}
+function ccInitValue(state,scope,decl){
+ var type=decl.type,dims=decl.dims||[];
+ if(decl.init&&decl.init.k==="str"&&dims.length){
+  var s=decl.init.v,arr=[];
+  for(var i=0;i<s.length;i++)arr.push(s.charCodeAt(i));
+  if(!dims[0]||arr.length<dims[0])arr.push(0);
+  while(dims[0]&&arr.length<dims[0])arr.push(0);
+  return{__ptr:1,arr:arr,off:0,et:type,isArray:true,len:arr.length};
+ }
+ if(dims.length){
+  var v=ccZeroValue(type,dims,state.prog);
+  if(decl.init&&decl.init.k==="initlist"){
+   var items=decl.init.items;
+   if(!dims[0]){v.len=items.length;
+    while(v.arr.length<items.length)v.arr.push(0);}
+   items.forEach(function(it,i){
+    v.arr[i]=dims.length>1?
+     ccInitValue(state,scope,{type:type,dims:dims.slice(1),init:it}):
+     ccWrap(ccEval(state,scope,it),type);});
+  }
+  return v;
+ }
+ if(decl.init){
+  if(decl.init.k==="initlist"){
+   if(type.base==="struct"&&!type.ptr){
+    var sv=ccZeroStruct(type,state.prog);
+    var def=state.prog.structs[type.structName]||{fields:[]};
+    decl.init.items.forEach(function(it,i){
+     var f=def.fields[i];if(!f)return;
+     sv.fields[f.name]=ccInitValue(state,scope,
+      {type:f.type,dims:f.dims,init:it});});
+    return sv;
+   }
+   return ccWrap(ccEval(state,scope,decl.init.items[0]),type);
+  }
+  var val=ccEval(state,scope,decl.init);
+  return ccIsPtr(val)||(val&&val.__struct)?val:ccWrap(val,type);
+ }
+ return ccZeroValue(type,dims,state.prog);
+}
+function ccRef(state,scope,node){
+ if(node.k==="paren")return ccRef(state,scope,node.expr);
+ if(node.k==="id"){
+  var entry=ccLookup(scope,node.name);
+  if(!entry)throw ccErr(node.file,node.line,node.name+" undefined");
+  return{type:entry.type,
+   get:function(){return entry.v;},
+   set:function(v){entry.v=ccIsPtr(v)||(v&&v.__struct)?v:
+    ccWrap(v,entry.type);}};
+ }
+ if(node.k==="unary"&&node.op==="*"){
+  var p=ccEval(state,scope,node.expr);
+  return ccPtrRef(state,p,node);
+ }
+ if(node.k==="index"){
+  var base=ccEval(state,scope,node.base);
+  var idx=ccNum(ccEval(state,scope,node.index));
+  if(ccIsPtr(base))
+   return ccPtrRef(state,{__ptr:1,arr:base.arr,off:base.off+idx,
+    et:base.et},node);
+  if(typeof base==="string")
+   return{type:{base:"char"},get:function(){
+    return base.charCodeAt(idx)||0;},set:function(){}};
+  throw{ccTrap:"Segmentation fault",sig:11};
+ }
+ if(node.k==="member"){
+  var obj=ccEval(state,scope,node.base);
+  if(node.arrow){
+   if(ccIsPtr(obj)&&obj.ref)obj=obj.ref.get();
+   else if(ccIsPtr(obj)&&obj.arr)obj=obj.arr[obj.off];
+  }
+  if(!obj||!obj.__struct)throw{ccTrap:"Segmentation fault",sig:11};
+  return{type:obj.types[node.name]||{base:"int"},
+   get:function(){return obj.fields[node.name];},
+   set:function(v){obj.fields[node.name]=
+    ccIsPtr(v)||(v&&v.__struct)?v:ccWrap(v,obj.types[node.name]);}};
+ }
+ throw ccErr(node.file||"cc",node.line||1,"not an lvalue");
+}
+function ccPtrRef(state,p,node){
+ if(!p||p===0||!ccIsPtr(p))throw{ccTrap:"Segmentation fault",sig:11};
+ if(p.ref)return p.ref;
+ if(!p.arr)throw{ccTrap:"Segmentation fault",sig:11};
+ return{type:p.et||{base:"int"},
+  get:function(){
+   var v=p.arr[p.off];
+   return v===undefined?0:v;},
+  set:function(v){
+   while(p.arr.length<=p.off)p.arr.push(0);
+   p.arr[p.off]=ccIsPtr(v)||(v&&v.__struct)?v:ccWrap(v,p.et);}};
+}
+function ccStep(state){
+ if(++state.steps>8000000)
+  throw{ccTrap:"Segmentation fault",sig:11,msg:"loop too long"};
+}
+function ccEval(state,scope,node){
+ ccStep(state);
+ switch(node.k){
+  case "num":return node.v;
+  case "str":{
+   if(!node.cached)node.cached=ccStrArr(node.v);
+   // fresh copy so writes do not corrupt the literal for next run
+   return{__ptr:1,arr:node.cached.arr.slice(),off:0,et:{base:"char"}};}
+  case "id":{
+   var entry=ccLookup(scope,node.name);
+   if(entry)return entry.v;
+   if(state.prog.funcs[node.name])return{__func:node.name};
+   throw ccErr(node.file,node.line,node.name+" undefined");}
+  case "paren":return ccEval(state,scope,node.expr);
+  case "comma":
+   ccEval(state,scope,node.l);return ccEval(state,scope,node.r);
+  case "ternary":
+   return ccTruthy(ccEval(state,scope,node.cond))?
+    ccEval(state,scope,node.then):ccEval(state,scope,node.els);
+  case "cast":{
+   var cv=ccEval(state,scope,node.expr);
+   if(node.type.ptr)return ccIsPtr(cv)?cv:
+    (ccNum(cv)===0?0:{__ptr:1,arr:[ccNum(cv)],off:0,et:node.type});
+   if(ccIsPtr(cv))return ccNum(cv);
+   return ccWrap(ccNum(cv),node.type);}
+  case "sizeof":{
+   if(node.type){
+    var sz=ccTypeSize(node.type);
+    if(node.dims)node.dims.forEach(function(d){sz*=d||0;});
+    return sz;}
+   if(node.expr.k==="str")return node.expr.v.length+1;
+   if(node.expr.k==="id"){
+    var e2=ccLookup(scope,node.expr.name);
+    if(e2&&ccIsPtr(e2.v)&&e2.v.isArray)
+     return (e2.v.len||e2.v.arr.length)*ccTypeSize(e2.type);
+    if(e2)return ccTypeSize(e2.type);}
+   return 2;}
+  case "unary":{
+   var op=node.op;
+   if(op==="&"){
+    if(node.expr.k==="id"&&state.prog.funcs[node.expr.name]&&
+       !ccLookup(scope,node.expr.name))
+     return{__func:node.expr.name};
+    var r=ccRef(state,scope,node.expr);
+    // array element address: keep arr+off when possible
+    if(node.expr.k==="index"){
+     var b=ccEval(state,scope,node.expr.base);
+     var ix=ccNum(ccEval(state,scope,node.expr.index));
+     if(ccIsPtr(b))return{__ptr:1,arr:b.arr,off:b.off+ix,et:b.et};}
+    if(node.expr.k==="id"){
+     var en=ccLookup(scope,node.expr.name);
+     if(en&&ccIsPtr(en.v)&&en.v.isArray)return en.v;}
+    return{__ptr:1,ref:r,et:r.type};}
+   if(op==="*")return ccRef(state,scope,node).get();
+   if(op==="++"||op==="--"){
+    var r2=ccRef(state,scope,node.expr),old=r2.get();
+    var nv=ccIsPtr(old)?{__ptr:1,arr:old.arr,
+     off:old.off+(op==="++"?1:-1),et:old.et}:
+     ccNum(old)+(op==="++"?1:-1);
+    r2.set(nv);return r2.get();}
+   var v=ccEval(state,scope,node.expr);
+   if(op==="!")return ccTruthy(v)?0:1;
+   if(op==="~")return ~ccNum(v);
+   if(op==="-")return -ccNum(v);
+   if(op==="+")return ccNum(v);
+   return v;}
+  case "postfix":{
+   var r3=ccRef(state,scope,node.expr),o=r3.get();
+   var nv2=ccIsPtr(o)?{__ptr:1,arr:o.arr,
+    off:o.off+(node.op==="++"?1:-1),et:o.et}:
+    ccNum(o)+(node.op==="++"?1:-1);
+   r3.set(nv2);return o;}
+  case "index":case "member":
+   return ccRef(state,scope,node).get();
+  case "assign":{
+   var ref=ccRef(state,scope,node.l);
+   var rv=ccEval(state,scope,node.r);
+   if(node.op==="="){ref.set(rv);return ref.get();}
+   var cur=ref.get(),res;
+   if(ccIsPtr(cur)&&(node.op==="+="||node.op==="-=")){
+    res={__ptr:1,arr:cur.arr,
+     off:cur.off+(node.op==="+="?ccNum(rv):-ccNum(rv)),et:cur.et};
+   }else{
+    res=ccBinary(state,node.op.slice(0,-1),cur,rv,node);
+   }
+   ref.set(res);return ref.get();}
+  case "binary":{
+   if(node.op==="&&")
+    return ccTruthy(ccEval(state,scope,node.l))&&
+     ccTruthy(ccEval(state,scope,node.r))?1:0;
+   if(node.op==="||")
+    return ccTruthy(ccEval(state,scope,node.l))||
+     ccTruthy(ccEval(state,scope,node.r))?1:0;
+   var l=ccEval(state,scope,node.l),r=ccEval(state,scope,node.r);
+   return ccBinary(state,node.op,l,r,node);}
+  case "call":return ccCall(state,scope,node);
+ }
+ throw ccErr(node.file||"cc",node.line||1,"syntax error");
+}
+function ccBinary(state,op,l,r,node){
+ if(op==="+"||op==="-"){
+  if(ccIsPtr(l)&&typeof r==="number")
+   return{__ptr:1,arr:l.arr,off:l.off+(op==="+"?r:-r),et:l.et,ref:l.ref};
+  if(op==="+"&&typeof l==="number"&&ccIsPtr(r))
+   return{__ptr:1,arr:r.arr,off:r.off+l,et:r.et,ref:r.ref};
+  if(op==="-"&&ccIsPtr(l)&&ccIsPtr(r))
+   return (l.off||0)-(r.off||0);
+ }
+ var a=ccNum(l),b=ccNum(r);
+ var bothInt=Number.isInteger(a)&&Number.isInteger(b);
+ switch(op){
+  case "+":return a+b;case "-":return a-b;case "*":return a*b;
+  case "/":
+   if(b===0)throw{ccTrap:"Floating exception",sig:8};
+   return bothInt?Math.trunc(a/b):a/b;
+  case "%":
+   if(b===0)throw{ccTrap:"Floating exception",sig:8};
+   return bothInt?a%b:a-Math.trunc(a/b)*b;
+  case "<<":return a<<b;case ">>":return a>>b;
+  case "&":return a&b;case "|":return a|b;case "^":return a^b;
+  case "==":
+   if(ccIsPtr(l)||ccIsPtr(r)){
+    if(ccIsPtr(l)&&ccIsPtr(r))
+     return l.arr===r.arr&&l.off===r.off?1:0;
+    return ccNum(l)===ccNum(r)&&
+     (l===0||r===0)?(l===0&&r===0?1:0):0;}
+   return a===b?1:0;
+  case "!=":return ccBinary(state,"==",l,r,node)?0:1;
+  case "<":return a<b?1:0;case "<=":return a<=b?1:0;
+  case ">":return a>b?1:0;case ">=":return a>=b?1:0;
+ }
+ return 0;
+}
+function ccFormat(fmt,args){
+ var ai=0,out="",i=0;
+ while(i<fmt.length){
+  if(fmt[i]!=="%"){out+=fmt[i++];continue;}
+  i++;
+  if(fmt[i]==="%"){out+="%";i++;continue;}
+  var flags="";
+  while(i<fmt.length&&"-+ 0#".indexOf(fmt[i])>=0)flags+=fmt[i++];
+  var width="";
+  while(i<fmt.length&&/[0-9]/.test(fmt[i]))width+=fmt[i++];
+  if(fmt[i]==="*"){width=String(ccNum(args[ai++]));i++;}
+  var prec=null;
+  if(fmt[i]==="."){i++;prec="";
+   while(i<fmt.length&&/[0-9]/.test(fmt[i]))prec+=fmt[i++];
+   if(fmt[i]==="*"){prec=String(ccNum(args[ai++]));i++;}}
+  var lng=false;
+  while(i<fmt.length&&"hl".indexOf(fmt[i])>=0){
+   if(fmt[i]==="l")lng=true;i++;}
+  var conv=fmt[i++]||"",arg=args[ai++],s="";
+  var w=parseInt(width||"0",10),pr=prec===null?null:parseInt(prec||"0",10);
+  if(conv==="s"){
+   s=ccPtrStr(arg);
+   if(pr!==null)s=s.slice(0,pr);
+  }else if(conv==="c"){
+   s=String.fromCharCode(ccNum(arg)&255);
+  }else if("diuoxX".indexOf(conv)>=0){
+   var n=ccNum(arg);
+   if(conv==="u"||conv==="o"||conv==="x"||conv==="X")
+    n=lng?(n>>>0):(n&65535);
+   else n=lng?(n|0):ccWrap(n,{base:"int"});
+   if(conv==="d"||conv==="i")s=String(n);
+   else if(conv==="u")s=String(n>>>0);
+   else if(conv==="o")s=(flags.indexOf("#")>=0?"0":"")+(n>>>0).toString(8);
+   else s=(flags.indexOf("#")>=0?(conv==="x"?"0x":"0X"):"")+
+    (n>>>0).toString(16);
+   if(conv==="X")s=s.toUpperCase();
+   if(pr!==null&&conv!=="d"&&conv!=="i")
+    s=s.padStart(pr,"0");
+   if((conv==="d"||conv==="i")&&n>=0){
+    if(flags.indexOf("+")>=0)s="+"+s;
+    else if(flags.indexOf(" ")>=0)s=" "+s;}
+  }else if("fFeEgG".indexOf(conv)>=0){
+   var fv=ccNum(arg),p2=pr===null?6:pr;
+   if(conv==="f"||conv==="F")s=fv.toFixed(p2);
+   else if(conv==="e"||conv==="E")s=fv.toExponential(p2);
+   else s=String(parseFloat(fv.toPrecision(p2===0?1:p2)));
+   if(conv==="E"||conv==="G")s=s.toUpperCase();
+  }else if(conv==="p"){
+   s=ccNum(arg).toString(8);
+  }else s="%"+conv;
+  if(s.length<w){
+   if(flags.indexOf("-")>=0)s=s.padEnd(w);
+   else if(flags.indexOf("0")>=0&&"diuoxXfFeEgG".indexOf(conv)>=0){
+    var sign=s[0]==="-"||s[0]==="+"||s[0]===" "?s[0]:"";
+    s=sign+s.slice(sign.length).padStart(w-sign.length,"0");
+   }else s=s.padStart(w);
+  }
+  out+=s;
+ }
+ return out;
+}
+function ccWriteStr(ptr,s){
+ if(!ccIsPtr(ptr)||!ptr.arr)return;
+ for(var i=0;i<s.length;i++)ptr.arr[ptr.off+i]=s.charCodeAt(i)&255;
+ ptr.arr[ptr.off+s.length]=0;
+}
+function ccCall(state,scope,node){
+ var name=null;
+ if(node.callee.k==="id")name=node.callee.name;
+ var args=node.args.map(function(a){return ccEval(state,scope,a);});
+ if(!name){
+  var callee=ccEval(state,scope,node.callee);
+  if(callee&&callee.__func)name=callee.__func;
+  else throw{ccTrap:"Segmentation fault",sig:11};
+ }
+ if(CC_BUILTINS.indexOf(name)>=0||CC_MATH.indexOf(name)>=0)
+  return ccBuiltin(state,name,args,node);
+ var f=state.prog.funcs[name];
+ if(!f)throw{ccTrap:"Segmentation fault",sig:11};
+ return ccCallFunc(state,f,args);
+}
+function ccCallFunc(state,f,args){
+ if(++state.depth>500){state.depth--;
+  throw{ccTrap:"Segmentation fault",sig:11};}
+ var scope=ccScope(state.globals);
+ f.params.forEach(function(pr,i){
+  if(!pr.name)return;
+  var v=args[i]===undefined?0:args[i];
+  if(pr.dims&&pr.dims.length&&!ccIsPtr(v))v=ccStrArr(String(v));
+  scope.vars[pr.name]={v:ccIsPtr(v)||(v&&v.__struct)?v:
+   ccWrap(v,pr.type),type:pr.type};
+ });
+ state.curFunc=f.name;
+ var result=0;
+ try{ccExec(state,scope,f.body);}
+ catch(e){
+  if(e&&e.ccReturn!==undefined)result=e.ccReturn;
+  else{state.depth--;throw e;}
+ }
+ state.depth--;
+ return f.retType&&f.retType.base==="void"?0:
+  ccIsPtr(result)||(result&&result.__struct)?result:
+  ccWrap(result,f.retType);
+}
+function ccExec(state,scope,node){
+ ccStep(state);
+ switch(node.k){
+  case "empty":case "case":case "default":return;
+  case "block":{
+   var inner=ccScope(scope);
+   node.stmts.forEach(function(s){ccExec(state,inner,s);});
+   return;}
+  case "decl":
+   node.decls.forEach(function(d){
+    if(!d.name||d.isFunc)return;
+    if(d.type.storage==="static"){
+     var key=state.curFunc+":"+d.name;
+     if(!state.statics[key])
+      state.statics[key]={v:ccInitValue(state,scope,d),type:d.type};
+     scope.vars[d.name]=state.statics[key];
+    }else{
+     scope.vars[d.name]={v:ccInitValue(state,scope,d),type:d.type};
+    }});
+   return;
+  case "expr":ccEval(state,scope,node.expr);return;
+  case "if":
+   if(ccTruthy(ccEval(state,scope,node.cond)))
+    ccExec(state,scope,node.then);
+   else if(node.els)ccExec(state,scope,node.els);
+   return;
+  case "while":
+   while(ccTruthy(ccEval(state,scope,node.cond))){
+    try{ccExec(state,scope,node.body);}
+    catch(e){
+     if(e&&e.ccBreak)break;
+     if(e&&e.ccContinue)continue;
+     throw e;}
+    ccStep(state);}
+   return;
+  case "do":
+   do{
+    try{ccExec(state,scope,node.body);}
+    catch(e){
+     if(e&&e.ccBreak)break;
+     if(e&&e.ccContinue){/* fall to cond */}
+     else throw e;}
+    ccStep(state);
+   }while(ccTruthy(ccEval(state,scope,node.cond)));
+   return;
+  case "for":{
+   var fscope=ccScope(scope);
+   if(node.init)ccExec(state,fscope,node.init);
+   while(!node.cond||ccTruthy(ccEval(state,fscope,node.cond))){
+    try{ccExec(state,fscope,node.body);}
+    catch(e){
+     if(e&&e.ccBreak)break;
+     if(!(e&&e.ccContinue))throw e;}
+    if(node.step)ccEval(state,fscope,node.step);
+    ccStep(state);}
+   return;}
+  case "switch":{
+   var val=ccNum(ccEval(state,scope,node.cond));
+   var stmts=node.body.k==="block"?node.body.stmts:[node.body];
+   var start=-1,def=-1;
+   stmts.forEach(function(s,i){
+    if(s.k==="case"&&ccConstEval(s.value,state.prog)===val&&start<0)
+     start=i;
+    if(s.k==="default")def=i;});
+   if(start<0)start=def;
+   if(start<0)return;
+   var sscope=ccScope(scope);
+   try{
+    for(var i=start;i<stmts.length;i++)ccExec(state,sscope,stmts[i]);
+   }catch(e){if(!(e&&e.ccBreak))throw e;}
+   return;}
+  case "break":throw{ccBreak:1};
+  case "continue":throw{ccContinue:1};
+  case "return":
+   throw{ccReturn:node.expr?ccEval(state,scope,node.expr):0};
+ }
+}
+function ccBuiltin(state,name,args,node){
+ var a=args;
+ switch(name){
+  case "printf":case "fprintf":{
+   var fmt=name==="printf"?ccPtrStr(a[0]):ccPtrStr(a[1]);
+   var rest=name==="printf"?a.slice(1):a.slice(2);
+   var s=ccFormat(fmt,rest);state.out+=s;return s.length;}
+  case "sprintf":{
+   var s2=ccFormat(ccPtrStr(a[1]),a.slice(2));
+   ccWriteStr(a[0],s2);return s2.length;}
+  case "puts":state.out+=ccPtrStr(a[0])+"\n";return 0;
+  case "putchar":{
+   var c=ccNum(a[0])&255;state.out+=String.fromCharCode(c);return c;}
+  case "getchar":{
+   if(state.inPos>=state.stdin.length)return -1;
+   return state.stdin.charCodeAt(state.inPos++);}
+  case "gets":case "fgets":{
+   if(state.inPos>=state.stdin.length)return 0;
+   var nl=state.stdin.indexOf("\n",state.inPos);
+   var end=nl<0?state.stdin.length:nl;
+   var line=state.stdin.slice(state.inPos,end);
+   if(name==="fgets"){
+    var max=ccNum(a[1])-1;
+    if(line.length>max){line=line.slice(0,max);state.inPos+=max;}
+    else{state.inPos=nl<0?end:end+1;line+="\n";}
+   }else state.inPos=nl<0?end:end+1;
+   ccWriteStr(a[0],line.replace(/\n$/,"")+(name==="fgets"&&line.endsWith("\n")?"\n":""));
+   return a[0];}
+  case "scanf":return ccScanf(state,ccPtrStr(a[0]),a.slice(1));
+  case "exit":throw{ccExit:ccNum(a[0])};
+  case "abort":throw{ccTrap:"Abort",sig:6};
+  case "atoi":return parseInt(ccPtrStr(a[0]),10)||0;
+  case "atol":return parseInt(ccPtrStr(a[0]),10)||0;
+  case "atof":return parseFloat(ccPtrStr(a[0]))||0;
+  case "abs":case "labs":return Math.abs(ccNum(a[0]));
+  case "strlen":return ccPtrStr(a[0]).length;
+  case "strcpy":ccWriteStr(a[0],ccPtrStr(a[1]));return a[0];
+  case "strncpy":{
+   var src=ccPtrStr(a[1]).slice(0,ccNum(a[2]));
+   ccWriteStr(a[0],src);return a[0];}
+  case "strcat":ccWriteStr(a[0],ccPtrStr(a[0])+ccPtrStr(a[1]));
+   return a[0];
+  case "strcmp":{
+   var x=ccPtrStr(a[0]),y=ccPtrStr(a[1]);
+   return x<y?-1:x>y?1:0;}
+  case "strncmp":{
+   var x2=ccPtrStr(a[0]).slice(0,ccNum(a[2])),
+       y2=ccPtrStr(a[1]).slice(0,ccNum(a[2]));
+   return x2<y2?-1:x2>y2?1:0;}
+  case "strchr":{
+   var hay=ccPtrStr(a[0]),ix=hay.indexOf(String.fromCharCode(ccNum(a[1])));
+   if(ix<0)return 0;
+   return ccIsPtr(a[0])?{__ptr:1,arr:a[0].arr,off:a[0].off+ix,et:a[0].et}:
+    ccStrArr(hay.slice(ix));}
+  case "strstr":{
+   var h2=ccPtrStr(a[0]),ix2=h2.indexOf(ccPtrStr(a[1]));
+   if(ix2<0)return 0;
+   return ccIsPtr(a[0])?{__ptr:1,arr:a[0].arr,off:a[0].off+ix2,et:a[0].et}:
+    ccStrArr(h2.slice(ix2));}
+  case "malloc":case "calloc":{
+   var n=name==="malloc"?ccNum(a[0]):ccNum(a[0])*ccNum(a[1]);
+   if(n<0)return 0;
+   var arr=new Array(Math.max(1,n)).fill(0);
+   return{__ptr:1,arr:arr,off:0,et:{base:"char"}};}
+  case "realloc":{
+   var n2=ccNum(a[1]),arr2=new Array(Math.max(1,n2)).fill(0);
+   if(ccIsPtr(a[0])&&a[0].arr)
+    for(var i=0;i<Math.min(n2,a[0].arr.length-a[0].off);i++)
+     arr2[i]=a[0].arr[a[0].off+i];
+   return{__ptr:1,arr:arr2,off:0,et:{base:"char"}};}
+  case "free":return 0;
+  case "rand":
+   state.seed=(state.seed*1103515245+12345)&0x7fffffff;
+   return (state.seed>>16)&0x7fff;
+  case "srand":state.seed=ccNum(a[0])||1;return 0;
+  case "time":return Math.floor(Date.now()/1000);
+  case "isalpha":return /[A-Za-z]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
+  case "isdigit":return /[0-9]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
+  case "isspace":return /\s/.test(String.fromCharCode(ccNum(a[0])))?1:0;
+  case "isupper":return /[A-Z]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
+  case "islower":return /[a-z]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
+  case "toupper":return String.fromCharCode(ccNum(a[0])).toUpperCase().charCodeAt(0);
+  case "tolower":return String.fromCharCode(ccNum(a[0])).toLowerCase().charCodeAt(0);
+ }
+ if(CC_MATH.indexOf(name)>=0){
+  var x3=ccNum(a[0]),y3=ccNum(a[1]);
+  switch(name){
+   case "sqrt":return Math.sqrt(x3);case "sin":return Math.sin(x3);
+   case "cos":return Math.cos(x3);case "tan":return Math.tan(x3);
+   case "asin":return Math.asin(x3);case "acos":return Math.acos(x3);
+   case "atan":return Math.atan(x3);case "exp":return Math.exp(x3);
+   case "log":return Math.log(x3);case "log10":return Math.log10(x3);
+   case "pow":return Math.pow(x3,y3);case "floor":return Math.floor(x3);
+   case "ceil":return Math.ceil(x3);case "fabs":return Math.abs(x3);
+   case "fmod":return x3%y3;case "sinh":return Math.sinh(x3);
+   case "cosh":return Math.cosh(x3);case "tanh":return Math.tanh(x3);
+  }
+ }
+ return 0;
+}
+function ccScanf(state,fmt,args){
+ var ai=0,count=0,i=0;
+ function skipWs(){
+  while(state.inPos<state.stdin.length&&
+   /\s/.test(state.stdin[state.inPos]))state.inPos++;}
+ while(i<fmt.length){
+  if(/\s/.test(fmt[i])){skipWs();i++;continue;}
+  if(fmt[i]!=="%"){
+   skipWs();
+   if(state.stdin[state.inPos]===fmt[i])state.inPos++;
+   i++;continue;}
+  i++;
+  if(fmt[i]==="%"){skipWs();
+   if(state.stdin[state.inPos]==="%")state.inPos++;i++;continue;}
+  while(i<fmt.length&&/[0-9hl]/.test(fmt[i]))i++;
+  var conv=fmt[i++],target=args[ai++];
+  if(conv==="c"){
+   if(state.inPos>=state.stdin.length)return count||-1;
+   var ch=state.stdin.charCodeAt(state.inPos++);
+   if(ccIsPtr(target)&&target.arr)target.arr[target.off]=ch;
+   else if(ccIsPtr(target)&&target.ref)target.ref.set(ch);
+   count++;continue;}
+  skipWs();
+  if(state.inPos>=state.stdin.length)return count||-1;
+  var rest=state.stdin.slice(state.inPos),m=null;
+  if(conv==="s")m=rest.match(/^\S+/);
+  else if(conv==="d"||conv==="i")m=rest.match(/^[+-]?\d+/);
+  else if(conv==="u")m=rest.match(/^\d+/);
+  else if(conv==="x")m=rest.match(/^[+-]?(0[xX])?[0-9a-fA-F]+/);
+  else if(conv==="o")m=rest.match(/^[+-]?[0-7]+/);
+  else if("fFeEgG".indexOf(conv)>=0)
+   m=rest.match(/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/);
+  if(!m)return count;
+  state.inPos+=m[0].length;
+  if(conv==="s")ccWriteStr(target,m[0]);
+  else{
+   var val=conv==="x"?parseInt(m[0],16):
+    conv==="o"?parseInt(m[0],8):
+    "fFeEgG".indexOf(conv)>=0?parseFloat(m[0]):parseInt(m[0],10);
+   if(ccIsPtr(target)&&target.arr)target.arr[target.off]=val;
+   else if(ccIsPtr(target)&&target.ref)target.ref.set(val);
+  }
+  count++;
+ }
+ return count;
+}
+function ccRunProgram(prog,libs,argv,stdin){
+ var state={prog:prog,out:"",stdin:stdin||"",inPos:0,steps:0,depth:0,
+  seed:1,statics:{},curFunc:"",globals:ccScope(null)};
+ Object.keys(prog.enums).forEach(function(e){
+  state.globals.vars[e]={v:prog.enums[e],type:{base:"int"}};});
+ prog.globals.forEach(function(g){
+  state.globals.vars[g.name]=
+   {v:ccInitValue(state,state.globals,g),type:g.type};});
+ var argvArr=argv.map(function(s){return ccStrArr(s);});
+ var argvPtr={__ptr:1,arr:argvArr,off:0,et:{base:"char",ptr:1}};
+ var status=0;
+ try{
+  var main=prog.funcs.main;
+  var margs=[];
+  if(main.params.length>=1)margs.push(argv.length);
+  if(main.params.length>=2)margs.push(argvPtr);
+  if(main.params.length>=3)margs.push(0);
+  status=ccCallFunc(state,main,margs);
+ }catch(e){
+  if(e&&e.ccExit!==undefined)status=e.ccExit;
+  else throw e;
+ }
+ return{out:state.out,status:status&255};
+}
+// a.out file format: pdp-11 header, magic 0407, then the program
+function ccEncodePayload(payload){
+ var json=JSON.stringify(payload),s="";
+ for(var i=0;i<json.length;i++)
+  s+=String.fromCharCode((json.charCodeAt(i)^0x5a)&255);
+ return s;
+}
+function ccDecodePayload(content){
+ if(!content||content.length<20)return null;
+ if((content.charCodeAt(0)&255)!==0x07||
+    (content.charCodeAt(1)&255)!==0x01)return null;
+ var len=(content.charCodeAt(16)&255)|
+  ((content.charCodeAt(17)&255)<<8)|
+  ((content.charCodeAt(18)&255)<<16)|
+  ((content.charCodeAt(19)&255)<<24);
+ if(len<=0||20+len>content.length)return null;
+ var json="";
+ for(var i=0;i<len;i++)
+  json+=String.fromCharCode((content.charCodeAt(20+i)&255)^0x5a);
+ try{return JSON.parse(json);}catch(e){return null;}
+}
+function ccMakeAout(payload,srcLen){
+ var enc=ccEncodePayload(payload);
+ var textSize=Math.max(64,Math.min(8192,srcLen*2));
+ function word(n){return String.fromCharCode(n&255,(n>>8)&255);}
+ var header=word(0o407)+word(textSize)+word(64)+word(0)+
+  word(0)+word(0)+word(0)+word(0);
+ var len=enc.length;
+ var lenBytes=String.fromCharCode(len&255,(len>>8)&255,
+  (len>>16)&255,(len>>24)&255);
+ // fake text segment after the payload, so od sees a real-ish file
+ var seed=srcLen+7,text="";
+ for(var i=0;i<textSize;i++){
+  seed=(seed*1103515245+12345)&0x7fffffff;
+  text+=String.fromCharCode((seed>>8)&255);}
+ return header+lenBytes+enc+text;
+}
+function ccAsm(prog,srcName){
+ var out="/ "+srcName+"\n",labels=[],ln=0;
+ function collectStrings(node){
+  ccWalk(node,function(n){
+   if(n.k==="str"&&labels.indexOf(n.v)<0)labels.push(n.v);});}
+ Object.keys(prog.funcs).forEach(function(fname){
+  var f=prog.funcs[fname];
+  collectStrings(f.body);
+  out+="\t.globl\t_"+fname+"\n_"+fname+":\n";
+  out+="\tmov\tr5,-(sp)\n\tmov\tsp,r5\n";
+  var calls=[];
+  ccWalk(f.body,function(n){
+   if(n.k==="call"&&n.callee.k==="id")calls.push(n.callee.name);});
+  calls.forEach(function(c){out+="\tjsr\tpc,_"+c+"\n";});
+  out+="\tmov\t(sp)+,r5\n\trts\tpc\n";
+ });
+ prog.globals.forEach(function(g){
+  out+="\t.globl\t_"+g.name+"\n_"+g.name+":\n";
+  if(g.dims&&g.dims.length)
+   out+="\t.blkb\t"+((g.dims[0]||1)*ccTypeSize(g.type))+"\n";
+  else out+="\t.word\t0\n";
+ });
+ labels.forEach(function(s){
+  ln++;
+  var esc=s.replace(/\\/g,"\\\\").replace(/\n/g,"\\n")
+   .replace(/\t/g,"\\t").replace(/>/g,"\\>");
+  out+="L"+ln+":\t<"+esc+"\\0>\n\t.even\n";
+ });
+ return out;
+}
+function ccWriteOut(path,data,mode){
+ var w=writeFile(path,data,false);
+ if(w&&typeof w==="string")return w;
+ var n=nodeAt(path);
+ if(n){n.mode=mode;n.mtime=Date.now();}
+ return "";
+}
+function runCc(args,stdin){
+ var outName=null,mode="link",libs=[],defines={},inputs=[],i;
+ for(i=0;i<args.length;i++){
+  var a=args[i];
+  if(a==="-o"){if(i+1>=args.length){lastStatus=1;
+    return "cc: -o needs a name\n";}outName=args[++i];}
+  else if(a.indexOf("-o")===0&&a.length>2)outName=a.slice(2);
+  else if(a==="-c")mode="compile";
+  else if(a==="-S")mode="asm";
+  else if(a==="-E")mode="preprocess";
+  else if(a==="-O"||a==="-g"||a==="-v"||a==="-p"){}
+  else if(a==="-l"){if(i+1>=args.length){lastStatus=1;
+    return "cc: -l needs a library\n";}libs.push(args[++i]);}
+  else if(a.indexOf("-l")===0)libs.push(a.slice(2));
+  else if(a.indexOf("-D")===0){
+   var dv=a.slice(2),eq=dv.indexOf("=");
+   if(eq>=0)defines[dv.slice(0,eq)]=dv.slice(eq+1);
+   else defines[dv]="1";}
+  else if(a.indexOf("-I")===0){}
+  else if(a[0]==="-"&&a.length>1){lastStatus=1;
+   return "cc: bad flag "+a+"\n";}
+  else inputs.push(a);
+ }
+ if(!inputs.length){lastStatus=1;
+  return "usage: cc [-c] [-S] [-E] [-O] [-o name] file.c ... [-lm]\n";}
+ var sources=[],objects=[];
+ for(i=0;i<inputs.length;i++){
+  var inp=inputs[i],node=nodeAt(inp);
+  if(!node){lastStatus=1;
+   return "cc: "+inp+": cannot open\n";}
+  if(node.type!=="f"){lastStatus=1;
+   return "cc: "+inp+": not a file\n";}
+  if(/\.c$/.test(inp))sources.push({name:inp,text:node.content});
+  else if(/\.o$/.test(inp)){
+   var payload=ccDecodePayload(node.content);
+   if(!payload||payload.kind!=="obj"){lastStatus=1;
+    return "ld: "+inp+": bad magic\n";}
+   objects.push(payload);
+   payload.sources.forEach(function(s){sources.push(s);});
+   payload.libs.forEach(function(l){
+    if(libs.indexOf(l)<0)libs.push(l);});
+  }
+  else if(/\.a$/.test(inp)){}
+  else{lastStatus=1;
+   return "cc: "+inp+": unknown file type\n";}
+ }
+ try{
+  if(mode==="preprocess"){
+   var ppOut="";
+   sources.forEach(function(s){
+    var defs=Object.assign({},defines);
+    var text=ccPreprocess(s.text,s.name,defs,0);
+    ppOut+=ccExpandDefines(text,defs).replace(/\n{3,}/g,"\n\n")+"\n";});
+   lastStatus=0;return ppOut;
+  }
+  var prog=ccParseProgram(sources,defines);
+  var undefinedSyms=ccCheckProgram(prog,libs,mode==="link");
+  if(mode==="asm"){
+   var asmErr="";
+   sources.forEach(function(s){
+    var single=ccParseProgram([s],defines);
+    var out=outName&&sources.length===1?outName:
+     s.name.replace(/.*\//,"").replace(/\.c$/,".s");
+    var w=ccWriteOut(out,ccAsm(single,s.name),0o644&~umaskVal);
+    if(w)asmErr+=w;});
+   lastStatus=asmErr?1:0;return asmErr;
+  }
+  if(mode==="compile"){
+   var cErr="";
+   sources.forEach(function(s){
+    var out=outName&&sources.length===1?outName:
+     s.name.replace(/.*\//,"").replace(/\.c$/,".o");
+    var payload={kind:"obj",sources:[s],libs:libs};
+    var w=ccWriteOut(out,ccMakeAout(payload,s.text.length),
+     0o644&~umaskVal);
+    if(w)cErr+=w;});
+   lastStatus=cErr?1:0;return cErr;
+  }
+  if(undefinedSyms.length){
+   lastStatus=1;
+   return "ld: Undefined:\n"+undefinedSyms.map(function(s){
+    return "\t_"+s;}).join("\n")+"\n";
+  }
+  var srcLen=sources.reduce(function(a,s){return a+s.text.length;},0);
+  var payload2={kind:"exe",sources:sources,libs:libs,defines:defines};
+  var werr=ccWriteOut(outName||"a.out",ccMakeAout(payload2,srcLen),
+   0o777&~umaskVal);
+  if(werr){lastStatus=1;return werr;}
+  lastStatus=0;return "";
+ }catch(e){
+  if(e&&e.ccCompile){lastStatus=1;return e.ccCompile;}
+  throw e;
+ }
+}
+function runAout(content,argv,stdin,cmdName){
+ var payload=ccDecodePayload(content);
+ if(!payload||payload.kind!=="exe")
+  return{out:"",err:cmdName+": cannot execute\n",status:1};
+ try{
+  var prog=ccParseProgram(payload.sources,payload.defines||{});
+  var res=ccRunProgram(prog,payload.libs||[],
+   [cmdName].concat(argv),stdin);
+  lastStatus=res.status;
+  return{out:res.out,status:res.status};
+ }catch(e){
+  if(e&&e.ccTrap){
+   try{writeFile("core","core dump: "+cmdName+
+    " signal "+e.sig+"\n",false);}catch(e2){}
+   lastStatus=128+e.sig;
+   return{out:"",err:e.ccTrap+" - core dumped\n",
+    status:128+e.sig};
+  }
+  if(e&&e.ccCompile){
+   lastStatus=1;return{out:"",err:e.ccCompile,status:1};}
+  throw e;
+ }
+}
+function ccFileKind(content){
+ var p=ccDecodePayload(content);
+ if(!p)return null;
+ return p.kind==="obj"?"pdp-11 relocatable":"pdp-11 executable";
+}
+
 // ---- awk, a small one ----
 function awkNum(v){var n=parseFloat(v);return isNaN(n)?0:n;}
 function awkStr(v){
@@ -2974,7 +4513,7 @@ function applyRedirs(r,result){
  return{out:shown,status:result.status};
 }
 function looksLikeError(text){
- return /: not found|: permission denied|: cannot|: no such|: unknown|: is a directory|: not a directory|: bad |^usage:|^syntax error|^sh: |: file exists|: directory not empty|: not owner|: must be|: already mounted|: no mail|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|: operation not permitted|: no such process|: bad signal/.test(text);
+ return /: not found|: permission denied|: cannot|: no such|: unknown|: is a directory|: not a directory|: bad |^usage:|^syntax error|^sh: |: file exists|: directory not empty|: not owner|: must be|: already mounted|: no mail|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|: operation not permitted|: no such process|: bad signal|, line \d+:|^ld: |Undefined:/.test(text);
 }
 var SH_BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export",
  "readonly","shift","break","continue","return",":",".","eval","read",
@@ -3079,12 +4618,14 @@ function dispatch(argv,stdin,ctx){
    return{sentinel:out,status:0};
   var status;
   if(out==="__FAIL__"){out="";status=1;}
-  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill"].indexOf(base)>=0)status=lastStatus;
+  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc"].indexOf(base)>=0)status=lastStatus;
   else status=statusOf(out,base);
   lastStatus=status;
   if(looksLikeError(out)&&status!==0)return{out:"",err:out,status:status};
   return{out:out,status:status};
  }
+ if(exe.type==="f"&&ccFileKind(exe.content)==="pdp-11 executable")
+  return runAout(exe.content,args,stdin,cmd);
  // a script file
  if(exe.content===""&&pathOf(exePath).indexOf("/usr/bin/")===0)
   return{out:"",err:cmd+": cannot execute\n",status:1};
