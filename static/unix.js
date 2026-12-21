@@ -32,6 +32,7 @@ function freshFS(){return D({
   adm:D({}),sys:D({}),
   src:D({README:F("small tools, sharp edges.\n")})
  }),
+ unix:F("yayix kernel, pdp-11/70, text+data 64k\n"+"\u0000".repeat(4096),0o755),
  "README":F("This is a simulation. No command leaves your browser.\nTry: ls -l /  |  cat /etc/motd  |  ed notes\n"),
  notes:F("observacion\npresencia\nintencion\ncalma\n")
 });}
@@ -65,7 +66,7 @@ function perm(n){var s=n.type==="d"?"d":(n.type==="c"?"c":"-"),m=n.mode;["r","w"
 function print(s){if(s===undefined||s==="")return;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();}
 function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
-function setPrompt(){lineEl.textContent=phase==="boot"||phase==="wait"?"":phase==="login"?"login: "+buf+"\u2588":(ed||dead?"":promptStr())+buf+"\u2588";scroll();}
+function setPrompt(){lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"?"":phase==="login"?"login: "+buf+"\u2588":(ed||dead?"":promptStr())+buf+"\u2588";scroll();}
 function expandVars(t){
  return t.replace(/\$\{(\w+)\}|\$(\w+|\?|\$|0)/g,function(m,a,b){
   var k=a||b;
@@ -192,6 +193,10 @@ var MAN={
  continue:"continue [n]  shell builtin: next loop iteration",
  return:"return [n]  shell builtin: return from a function",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
+function panicText(msg){
+ dead=true;phase="panic";
+ return "__PANIC__\npanic: "+msg+"\nsyncing disks... done\n\nhalted. reload to reboot.\n";
+}
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
  if(!argv.length)return stdin||"";
@@ -328,9 +333,21 @@ function runOne(argv,stdin){
   bad=badOpt("rf","rm [-rf] file ...");if(bad)return bad;
   var fl2=flags(),tg=rest(),r5="";
   if(!tg.length)return usage("rm [-rf] file ...");
+  for(var pi2=0;pi2<tg.length;pi2++){
+   var pp3=pathOf(tg[pi2]);
+   if(pp3==="/unix")return panicText("no kernel");
+   if(pp3==="/etc/passwd")return panicText("cannot open /etc/passwd");
+   if(pp3==="/etc"&&fl2.indexOf("r")>=0)return panicText("cannot open /etc/passwd");
+   if(pp3==="/"&&fl2.indexOf("r")>=0){root=D({});cwd="/";return panicText("root file system gone");}
+  }
   tg.forEach(function(a){
    if(a==="."||a===".."){r5+=err("cannot remove \'"+a+"\'");return;}
-   if(pathOf(a)==="/"){if(fl2.indexOf("r")>=0){root=D({});cwd="/";dead=true;}else r5+=err("/: is a directory");return;}
+   if(pathOf(a)==="/"){
+    if(fl2.indexOf("r")>=0){root=D({});cwd="/";return panicText("root file system gone");}
+    r5+=err("/: is a directory");return;}
+   if(pathOf(a)==="/unix")return panicText("no kernel");
+   if(pathOf(a)==="/etc/passwd")return panicText("cannot open /etc/passwd");
+   if(pathOf(a)==="/etc"&&fl2.indexOf("r")>=0)return panicText("cannot open /etc/passwd");
    var n=nodeAt(a);if(!n){if(fl2.indexOf("f")<0)r5+=err(a+": no such file or directory");return;}
    if(n.type==="d"&&fl2.indexOf("r")<0){r5+=err(a+": is a directory");return;}
    var p=parentOf(a);if(!canWriteDir(p.parent)){r5+=err(a+": permission denied");return;}delete p.parent.children[p.name];
@@ -340,6 +357,10 @@ function runOne(argv,stdin){
   var srcs=rest();
   if(srcs.length<2)return usage(cmd+" file1 file2");
   var dest=srcs[srcs.length-1],dn=nodeAt(dest),r6="";
+  if(cmd==="mv"&&srcs.slice(0,-1).some(function(s){return pathOf(s)==="/unix";}))
+   return panicText("no kernel");
+  if(cmd==="mv"&&srcs.slice(0,-1).some(function(s){return pathOf(s)==="/etc/passwd";}))
+   return panicText("cannot open /etc/passwd");
   if(srcs.length>2&&!(dn&&dn.type==="d"))return err(dest+": not a directory");
   if(pathOf(dest)==="/dev/null"||pathOf(dest)==="/dev/tty"||pathOf(dest)==="/dev/tty0"){
    if(cmd==="mv")srcs.slice(0,-1).forEach(function(sp2){var q=parentOf(sp2);if(q&&q.parent)delete q.parent.children[q.name];});
@@ -2477,6 +2498,7 @@ function execNode(node,ctx){
  return{out:""};
 }
 function exec(line){
+ if(phase==="panic")return "";
  try{
   var tree=shParse(line);
   return execNode(tree,{stdin:""}).out;
@@ -2512,6 +2534,8 @@ function edCmd(line){
   var res=exec(line.slice(1));
   if(res.indexOf("__SL__")>=0)res="sl: not in ed\n";
   if(res.indexOf("__EXIT__")>=0)res="exit: not in ed\n";
+  var pani2=res.indexOf("__PANIC__");
+  if(pani2>=0)res=res.slice(pani2+9);
   if(res)print(res);
   print("!");return;
  }
@@ -2665,6 +2689,8 @@ function submit(){
  if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
  var sli=res.indexOf("__SL__");
  if(sli>=0){if(sli>0)print(res.slice(0,sli));startSl(res.slice(sli+6));return;}
+ var pani=res.indexOf("__PANIC__");
+ if(pani>=0){print(res.slice(pani+9));setPrompt();return;}
  var exi=res.indexOf("__EXIT__");
  if(exi>=0){if(exi>0)print(res.slice(0,exi));doLogout();return;}
  if(res)print(res);
@@ -2676,7 +2702,7 @@ var coarse=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
 if(!coarse)lineEl.removeAttribute("contenteditable");
 function focusTerm(){var t=coarse?lineEl:term;try{t.focus({preventScroll:true});}catch(e){t.focus();}}
 term.addEventListener("keydown",function(e){
- if(phase==="boot"||phase==="wait"){e.preventDefault();return;}
+ if(phase==="boot"||phase==="wait"||phase==="panic"){e.preventDefault();return;}
  if(phase==="login"){
   e.preventDefault();
   if(e.key==="Enter")submitLogin();
@@ -2705,7 +2731,7 @@ term.addEventListener("keydown",function(e){
 // mobile keyboards that skip keydown
 lineEl.addEventListener("beforeinput",function(e){
  e.preventDefault();
- if(phase==="boot"||phase==="wait")return;
+ if(phase==="boot"||phase==="wait"||phase==="panic")return;
  if(phase==="login"){
   if(e.inputType==="insertText"&&e.data){buf+=e.data;setPrompt();}
   else if(e.inputType==="deleteContentBackward"){buf=buf.slice(0,-1);setPrompt();}
