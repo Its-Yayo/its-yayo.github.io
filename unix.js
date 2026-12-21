@@ -10,8 +10,8 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout"];
-var BUILTINS=["cd","pwd","echo","set","umask","exit","logout"]; // these live in sh, the rest live in /bin
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed"];
+var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
  bin:bin(CMDS.filter(function(c){return BUILTINS.indexOf(c)<0;})), // builtins have no file, they are sh itself
@@ -180,6 +180,17 @@ var MAN={
  ioctl:"IOCTL(2)\n\nioctl device request [args]\ncontrol a device, simulated. tty: TIOCGETP, TIOCSETP [echo -echo\nraw -raw sane baud], TIOCGWINSZ, FIONREAD. disk: DKIOCINFO,\nDKIOCGSIZE. tape: MTIOCGET, MTIOCONL, MTIOCOFFL, MTIOCREW",
  exit:"exit [n]  shell builtin: end the session, back to login",
  logout:"logout  shell builtin: end the session, back to login",
+ sh:"SH(1)\n\nsh [-c command] [file [args]]\nBourne shell, 1979 style. variables, $1.. $# $? $$, export,\nif/for/while/until/case, functions, `command`, <<EOF here-documents,\n> >> < 2> redirections, pipes, && || ; &, subshells ( ), { },\nquoting, glob * ? [...]. no aliases, no history, no ~",
+ awk:"AWK(1)\n\nawk [-F c] 'program' [file ...]\npattern { action }, BEGIN, END, $0 $1.. NF NR FS OFS,\nprint, printf, variables, arrays, /regex/, ~ !~, split, substr",
+ sed:"SED(1)\n\nsed [-n] script [file ...]\ns/old/new/g, d, p, y///, addresses: line, $, /regex/, ranges,\nhold space h H g G x, branch b, test t",
+ export:"export [name[=value] ...]  shell builtin: mark variables for export",
+ shift:"shift [n]  shell builtin: shift positional parameters",
+ read:"read name ...  shell builtin: read a line from stdin",
+ eval:"eval [args]  shell builtin: evaluate arguments as a command",
+ trap:"trap [command signal]  shell builtin: trap 0 runs at exit",
+ break:"break [n]  shell builtin: leave a loop",
+ continue:"continue [n]  shell builtin: next loop iteration",
+ return:"return [n]  shell builtin: return from a function",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
@@ -792,6 +803,11 @@ function runOne(argv,stdin){
   if(pos<toks.length)return err("syntax error");
   if(val===0||val==="0"||val==="")lastStatus=1;
   return String(val)+"\n";}
+ case "awk":return runAwk(args,stdin);
+ case "sed":return runSed(args,stdin);
+ case "sh":{var shr=runShCommand(args,stdin);
+  if(shr.sentinel)return shr.sentinel;
+  return (shr.out||"")+(shr.err||"");}
  case "ed":
   bad=badOpt("","ed [file]");if(bad)return bad;
   if(args.length>1)return usage("ed [file]");
@@ -829,69 +845,1652 @@ function statusOf(res,cmd){
  if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|^usage:|^syntax error/.test(res))return 1;
  return 0;
 }
-function execOne(line){
- var redir=null,append=false,infile=null;
- var m=line.match(/^(.*?)\s*(>>|>)\s*(\S+)\s*$/);
- if(m&&line.indexOf("|")<0){line=m[1];append=m[2]===">>";redir=m[3];}
- var mi=line.match(/^(.*?)\s*<\s*(\S+)\s*$/);
- if(mi&&line.indexOf("|")<0){line=mi[1];infile=mi[2];}
- var stages=splitOutside(line,"|"),data="";
- if(infile){
-  var inn=nodeAt(infile);
-  if(!inn){lastStatus=1;return "sh: "+infile+": cannot open\n";}
-  data=inn.type==="f"?inn.content:"";
+// ---- awk, a small one ----
+function awkNum(v){var n=parseFloat(v);return isNaN(n)?0:n;}
+function awkStr(v){
+ if(typeof v==="number"){
+  if(Number.isInteger(v)&&Math.abs(v)<1e15)return String(v);
+  return String(Math.round(v*1e6)/1e6);
  }
- for(var i=0;i<stages.length;i++){
-  var argv=tokenize(stages[i].trim());
-  if(argv[0]==="["){
-   if(argv[argv.length-1]!=="]"){lastStatus=1;return "[: missing ]\n";}
-   argv=["test"].concat(argv.slice(1,-1));
+ return v===undefined||v===null?"":String(v);
+}
+function awkTruthy(v){
+ if(typeof v==="number")return v!==0;
+ if(v===undefined||v===null||v==="")return false;
+ if(/^-?\d*\.?\d+$/.test(String(v).trim()))return awkNum(v)!==0;
+ return true;
+}
+function runAwk(args,stdin){
+ var fs=" ",prog=null,files=[],assigns=[],i=0;
+ for(;i<args.length;i++){
+  var a=args[i];
+  if(a==="-F"){if(i+1>=args.length)return "usage: awk [-F c] 'program' [file ...]\n";fs=args[++i];}
+  else if(a.indexOf("-F")===0&&a.length>2)fs=a.slice(2);
+  else if(a==="-f"){if(i+1>=args.length)return "usage: awk -f progfile [file ...]\n";
+   var pf=nodeAt(args[++i]);if(!pf||pf.type!=="f")return "awk: "+args[i]+": cannot open\n";prog=pf.content;}
+  else if(a[0]==="-"&&a.length>1&&prog===null)return "awk: "+a+": unknown option\nusage: awk [-F c] 'program' [file ...]\n";
+  else break;
+ }
+ if(prog===null){if(i>=args.length)return "usage: awk [-F c] 'program' [file ...]\n";prog=args[i++];}
+ for(;i<args.length;i++){
+  if(/^[A-Za-z_]\w*=/.test(args[i]))assigns.push(args[i]);
+  else files.push(args[i]);
+ }
+ // tokenize program
+ var toks=[],p=0;
+ while(p<prog.length){
+  var c=prog[p];
+  if(/\s/.test(c)){p++;continue;}
+  if(c==="#"){while(p<prog.length&&prog[p]!=="\n")p++;continue;}
+  if(c==='"'){var s="";p++;
+   while(p<prog.length&&prog[p]!=='"'){
+    if(prog[p]==="\\"&&p+1<prog.length){var e=prog[++p];
+     s+=e==="n"?"\n":e==="t"?"\t":e==="r"?"\r":e;}
+    else s+=prog[p];
+    p++;}
+   if(p>=prog.length)return "awk: unterminated string\n";
+   p++;toks.push({t:"str",v:s});continue;}
+  if(c==="/"){
+   // regex or divide: regex if previous token cannot end an expression
+   var prev=toks[toks.length-1];
+   var canDiv=prev&&(prev.t==="num"||prev.t==="str"||prev.t==="name"||prev.v===")"||prev.v==="]"||prev.v==="++"||prev.v==="--");
+   if(!canDiv){var re="",inClass=false;p++;
+    while(p<prog.length&&(prog[p]!=="/"||inClass)){
+     if(prog[p]==="\\"&&p+1<prog.length){re+=prog[p]+prog[p+1];p+=2;continue;}
+     if(prog[p]==="[")inClass=true;if(prog[p]==="]")inClass=false;
+     re+=prog[p++];}
+    if(p>=prog.length)return "awk: unterminated regex\n";
+    p++;toks.push({t:"regex",v:re});continue;}
   }
-  var res=runOne(argv,data);
-  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0||res.indexOf("__EXIT__")===0)return res;
-  var prevStatus=lastStatus;lastStatus=statusOf(res,argv[0]);if((argv[0]==="diff"||argv[0]==="expr")&&prevStatus===1)lastStatus=1;
-  data=res==="__FAIL__"?"":res;
+  if(/[0-9]/.test(c)||(c==="."&&/[0-9]/.test(prog[p+1]||""))){
+   var nm=prog.slice(p).match(/^\d*\.?\d+([eE][+-]?\d+)?/)[0];
+   toks.push({t:"num",v:parseFloat(nm)});p+=nm.length;continue;}
+  if(/[A-Za-z_]/.test(c)){
+   var id=prog.slice(p).match(/^[A-Za-z_]\w*/)[0];
+   toks.push({t:"name",v:id});p+=id.length;continue;}
+  var two=prog.slice(p,p+2);
+  if(["++","--","+=","-=","*=","/=","%=","==","!=","<=",">=","&&","||","!~","^="].indexOf(two)>=0){
+   toks.push({t:"op",v:two});p+=2;continue;}
+  if("{}()[];,?:+-*/%^<>!=~$".indexOf(c)>=0){toks.push({t:"op",v:c});p++;continue;}
+  return "awk: syntax error near "+c+"\n";
  }
- if(redir){
-  if(redir==="/dev/null")return "";
-  if(redir==="/dev/tty"||redir==="/dev/tty0"||redir==="/dev/console")return data;
-  if(dead){lastStatus=1;return redir+": cannot create\n";}
-  var pp=parentOf(redir);
-  if(!pp||!pp.parent||pp.parent.type!=="d"){lastStatus=1;return redir+": cannot create\n";}
-  var ex=pp.parent.children[pp.name];
-  if(ex&&ex.type==="d"){lastStatus=1;return redir+": is a directory\n";}
-  if(append&&ex&&ex.type==="f"){ex.content+=data;ex.mtime=Date.now();}
-  else{var nf=F(data);nf.mtime=Date.now();if(ex)nf.mode=ex.mode;pp.parent.children[pp.name]=nf;}
+ toks.push({t:"eof",v:""});
+ var ti=0;
+ function peek(){return toks[ti];}
+ function next(){return toks[ti++];}
+ function expect(v){if(peek().v!==v)throw "awk: syntax error, expected "+v+"\n";ti++;}
+ function isOp(v){return peek().t==="op"&&peek().v===v;}
+ // expression parser, builds little trees
+ function parseExpr(){return parseAssign();}
+ function parseAssign(){
+  var left=parseTernary();
+  if(peek().t==="op"&&["=","+=","-=","*=","/=","%=","^="].indexOf(peek().v)>=0){
+   var op=next().v;return{kind:"assign",op:op,left:left,right:parseAssign()};}
+  return left;
+ }
+ function parseTernary(){
+  var c=parseOr();
+  if(isOp("?")){next();var a=parseExpr();expect(":");return{kind:"tern",c:c,a:a,b:parseTernary()};}
+  return c;
+ }
+ function binLevel(sub,ops){
+  var l=sub();
+  while(peek().t==="op"&&ops.indexOf(peek().v)>=0){
+   var op=next().v;l={kind:"bin",op:op,l:l,r:sub()};}
+  return l;
+ }
+ function parseOr(){return binLevel(parseAnd,["||"]);}
+ function parseAnd(){return binLevel(parseMatch,["&&"]);}
+ function parseMatch(){return binLevel(parseCmp,["~","!~"]);}
+ function parseCmp(){return binLevel(parseConcat,["==","!=","<","<=",">",">="]);}
+ function startsPrimary(tk){
+  return tk.t==="num"||tk.t==="str"||tk.t==="name"||tk.t==="regex"||
+   (tk.t==="op"&&["(","$","++","--","!","-","+"].indexOf(tk.v)>=0);
+ }
+ function parseConcat(){
+  var l=parseAdd();
+  while(startsPrimary(peek())&&!(peek().t==="name"&&["in"].indexOf(peek().v)>=0))
+   l={kind:"bin",op:"cat",l:l,r:parseAdd()};
+  return l;
+ }
+ function parseAdd(){return binLevel(parseMul,["+","-"]);}
+ function parseMul(){return binLevel(parsePow,["*","/","%"]);}
+ function parsePow(){
+  var l=parseUnary();
+  if(isOp("^")){next();return{kind:"bin",op:"^",l:l,r:parsePow()};}
+  return l;
+ }
+ function parseUnary(){
+  if(peek().t==="op"&&["!","-","+"].indexOf(peek().v)>=0)
+   return{kind:"un",op:next().v,e:parseUnary()};
+  if(peek().t==="op"&&(peek().v==="++"||peek().v==="--"))
+   return{kind:"pre",op:next().v,e:parseUnary()};
+  var e=parsePrimary();
+  if(peek().t==="op"&&(peek().v==="++"||peek().v==="--"))
+   e={kind:"post",op:next().v,e:e};
+  return e;
+ }
+ function parsePrimary(){
+  var tk=next();
+  if(tk.t==="num")return{kind:"num",v:tk.v};
+  if(tk.t==="str")return{kind:"str",v:tk.v};
+  if(tk.t==="regex")return{kind:"regex",v:tk.v};
+  if(tk.t==="op"&&tk.v==="$")return{kind:"field",e:parseUnary()};
+  if(tk.t==="op"&&tk.v==="("){
+   var e=parseExpr();
+   if(peek().t==="name"&&peek().v==="in"){next();var arr=next();
+    if(arr.t!=="name")throw "awk: syntax error\n";
+    expect(")");return{kind:"in",e:e,arr:arr.v};}
+   expect(")");return e;}
+  if(tk.t==="name"){
+   if(isOp("(")){next();var callArgs=[];
+    if(!isOp(")")){callArgs.push(parseExpr());
+     while(isOp(",")){next();callArgs.push(parseExpr());}}
+    expect(")");return{kind:"call",name:tk.v,args:callArgs};}
+   if(isOp("[")){next();var idx=parseExpr();expect("]");
+    return{kind:"elem",name:tk.v,idx:idx};}
+   return{kind:"var",name:tk.v};
+  }
+  throw "awk: syntax error\n";
+ }
+ function parseStmt(){
+  var tk=peek();
+  if(tk.t==="op"&&tk.v==="{"){next();var body=[];
+   while(!isOp("}")&&peek().t!=="eof"){body.push(parseStmt());
+    while(isOp(";"))next();}
+   expect("}");return{kind:"block",body:body};}
+  if(tk.t==="name"&&tk.v==="if"){next();expect("(");var c=parseExpr();expect(")");
+   var then=parseStmt(),els=null;
+   while(isOp(";"))next();
+   if(peek().t==="name"&&peek().v==="else"){next();els=parseStmt();}
+   return{kind:"if",c:c,then:then,els:els};}
+  if(tk.t==="name"&&tk.v==="while"){next();expect("(");var wc=parseExpr();expect(")");
+   return{kind:"while",c:wc,body:parseStmt()};}
+  if(tk.t==="name"&&tk.v==="for"){next();expect("(");
+   // for (k in a) or for (init; cond; step)
+   var save=ti,first=null;
+   try{first=parseExpr();}catch(e){first=null;}
+   if(first&&first.kind==="var"&&peek().t==="name"&&peek().v==="in"){
+    next();var arrTok=next();expect(")");
+    return{kind:"forin",name:first.name,arr:arrTok.v,body:parseStmt()};}
+   ti=save;
+   var init=isOp(";")?null:parseExpr();expect(";");
+   var cond=isOp(";")?null:parseExpr();expect(";");
+   var step=isOp(")")?null:parseExpr();expect(")");
+   return{kind:"for",init:init,cond:cond,step:step,body:parseStmt()};}
+  if(tk.t==="name"&&(tk.v==="print"||tk.v==="printf")){
+   var which=next().v,pargs=[];
+   if(startsPrimary(peek())&&!isOp("}")){
+    pargs.push(parseExpr());
+    while(isOp(",")){next();pargs.push(parseExpr());}}
+   return{kind:which,args:pargs};}
+  if(tk.t==="name"&&tk.v==="next"){next();return{kind:"next"};}
+  if(tk.t==="name"&&tk.v==="exit"){next();
+   var code=startsPrimary(peek())&&!isOp("}")?parseExpr():null;
+   return{kind:"exit",code:code};}
+  if(tk.t==="name"&&tk.v==="delete"){next();var nm=next();
+   if(nm.t!=="name")throw "awk: syntax error\n";
+   if(isOp("[")){next();var ix=parseExpr();expect("]");
+    return{kind:"delete",name:nm.v,idx:ix};}
+   return{kind:"delete",name:nm.v,idx:null};}
+  if(tk.t==="name"&&tk.v==="break"){next();return{kind:"break"};}
+  if(tk.t==="name"&&tk.v==="continue"){next();return{kind:"continue"};}
+  if(isOp(";")){next();return{kind:"empty"};}
+  return{kind:"expr",e:parseExpr()};
+ }
+ var rules=[];
+ try{
+  while(peek().t!=="eof"){
+   while(isOp(";"))next();
+   if(peek().t==="eof")break;
+   var pat=null,pat2=null;
+   if(peek().t==="name"&&(peek().v==="BEGIN"||peek().v==="END"))pat=next().v;
+   else if(!isOp("{")){
+    pat=parseExpr();
+    if(isOp(",")){next();pat2=parseExpr();}
+   }
+   var action=null;
+   if(isOp("{"))action=parseStmt();
+   rules.push({pat:pat,pat2:pat2,action:action,inRange:false});
+   while(isOp(";"))next();
+  }
+ }catch(e){lastStatus=1;return typeof e==="string"?e:"awk: syntax error\n";}
+ // runtime
+ var vars={FS:fs,OFS:" ",ORS:"\n",NR:0,NF:0,FILENAME:"-"},arrays={};
+ assigns.forEach(function(kv){var j=kv.indexOf("=");vars[kv.slice(0,j)]=kv.slice(j+1);});
+ var fields=[],record="",out="",exitCode=null,stop=false;
+ function setRecord(line){
+  record=line;
+  var sep=awkStr(vars.FS);
+  if(sep===" "){var t=line.replace(/^\s+|\s+$/g,"");fields=t?t.split(/\s+/):[];}
+  else if(sep===""){fields=line.split("");}
+  else{
+   var re;try{re=new RegExp(sep);}catch(e){re=new RegExp(sep.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));}
+   fields=line.split(re);}
+  vars.NF=fields.length;
+ }
+ function rebuild(){record=fields.join(awkStr(vars.OFS));vars.NF=fields.length;}
+ function getVar(name){
+  if(name==="NF")return fields.length;
+  if(name==="NR")return vars.NR;
+  return vars[name]===undefined?"":vars[name];
+ }
+ function setVar(name,v){
+  if(name==="NF"){var n=awkNum(v)|0;
+   while(fields.length<n)fields.push("");fields.length=Math.max(0,n);rebuild();return;}
+  vars[name]=v;
+ }
+ function lvalue(node){
+  if(node.kind==="var")return{
+   get:function(){return getVar(node.name);},
+   set:function(v){setVar(node.name,v);}};
+  if(node.kind==="elem"){
+   var key=awkStr(evalE(node.idx));
+   if(!arrays[node.name])arrays[node.name]={};
+   return{get:function(){var v=arrays[node.name][key];return v===undefined?"":v;},
+          set:function(v){arrays[node.name][key]=v;}};}
+  if(node.kind==="field"){
+   var idx=awkNum(evalE(node.e))|0;
+   return{get:function(){return idx===0?record:(fields[idx-1]===undefined?"":fields[idx-1]);},
+          set:function(v){
+           if(idx===0){setRecord(awkStr(v));return;}
+           if(idx<0)throw "awk: negative field\n";
+           while(fields.length<idx)fields.push("");
+           fields[idx-1]=awkStr(v);rebuild();}};}
+  throw "awk: cannot assign\n";
+ }
+ function evalE(node){
+  var l,r;
+  switch(node.kind){
+   case "num":return node.v;
+   case "str":return node.v;
+   case "regex":return new RegExp(node.v).test(record)?1:0;
+   case "var":return getVar(node.name);
+   case "elem":case "field":return lvalue(node).get();
+   case "in":return arrays[node.arr]&&
+     Object.prototype.hasOwnProperty.call(arrays[node.arr],awkStr(evalE(node.e)))?1:0;
+   case "pre":l=lvalue(node.e);r=awkNum(l.get())+(node.op==="++"?1:-1);l.set(r);return r;
+   case "post":l=lvalue(node.e);r=awkNum(l.get());l.set(r+(node.op==="++"?1:-1));return r;
+   case "un":r=evalE(node.e);
+    return node.op==="!"?(awkTruthy(r)?0:1):node.op==="-"?-awkNum(r):awkNum(r);
+   case "tern":return awkTruthy(evalE(node.c))?evalE(node.a):evalE(node.b);
+   case "assign":l=lvalue(node.left);r=evalE(node.right);
+    if(node.op!=="="){var cur=awkNum(l.get()),rv=awkNum(r);
+     r=node.op==="+="?cur+rv:node.op==="-="?cur-rv:node.op==="*="?cur*rv:
+       node.op==="/="?(rv===0?0:cur/rv):node.op==="%="?(rv===0?0:cur%rv):Math.pow(cur,rv);}
+    l.set(r);return r;
+   case "call":return awkCall(node);
+   case "bin":
+    if(node.op==="&&")return awkTruthy(evalE(node.l))&&awkTruthy(evalE(node.r))?1:0;
+    if(node.op==="||")return awkTruthy(evalE(node.l))||awkTruthy(evalE(node.r))?1:0;
+    l=evalE(node.l);r=evalE(node.r);
+    if(node.op==="cat")return awkStr(l)+awkStr(r);
+    if(node.op==="~"||node.op==="!~"){
+     var pat=node.r.kind==="regex"?node.r.v:awkStr(r),hit;
+     try{hit=new RegExp(pat).test(awkStr(l));}catch(e){hit=false;}
+     return (node.op==="~"?hit:!hit)?1:0;}
+    if(["==","!=","<","<=",">",">="].indexOf(node.op)>=0){
+     var bothNum=(typeof l==="number"||/^-?\d*\.?\d+$/.test(awkStr(l)))&&
+                 (typeof r==="number"||/^-?\d*\.?\d+$/.test(awkStr(r)));
+     var a=bothNum?awkNum(l):awkStr(l),b=bothNum?awkNum(r):awkStr(r);
+     return (node.op==="=="?a===b:node.op==="!="?a!==b:node.op==="<"?a<b:
+             node.op==="<="?a<=b:node.op===">"?a>b:a>=b)?1:0;}
+    var x=awkNum(l),y=awkNum(r);
+    return node.op==="+"?x+y:node.op==="-"?x-y:node.op==="*"?x*y:
+     node.op==="/"? (y===0?0:x/y):node.op==="%"?(y===0?0:x%y):Math.pow(x,y);
+  }
   return "";
  }
- return data;
+ function awkCall(node){
+  var a=node.args.map(evalE),name=node.name;
+  switch(name){
+   case "length":return awkStr(a.length?a[0]:record).length;
+   case "substr":return awkStr(a[0]).substr(Math.max(0,(awkNum(a[1])|0)-1),
+     a.length>2?awkNum(a[2])|0:undefined);
+   case "index":return awkStr(a[0]).indexOf(awkStr(a[1]))+1;
+   case "split":{
+    if(node.args.length<2||node.args[1].kind!=="var")throw "awk: split needs an array\n";
+    var sep=a.length>2?awkStr(a[2]):awkStr(vars.FS),parts;
+    if(sep===" "){var t=awkStr(a[0]).replace(/^\s+|\s+$/g,"");parts=t?t.split(/\s+/):[];}
+    else parts=awkStr(a[0]).split(new RegExp(sep));
+    var arr={};parts.forEach(function(v,ix){arr[ix+1]=v;});
+    arrays[node.args[1].name]=arr;return parts.length;}
+   case "sprintf":return awkPrintf(awkStr(a[0]),a.slice(1));
+   case "int":return Math.trunc(awkNum(a[0]));
+   case "sqrt":return Math.sqrt(awkNum(a[0]));
+   case "exp":return Math.exp(awkNum(a[0]));
+   case "log":return Math.log(awkNum(a[0]));
+   case "sin":return Math.sin(awkNum(a[0]));
+   case "cos":return Math.cos(awkNum(a[0]));
+   case "atan2":return Math.atan2(awkNum(a[0]),awkNum(a[1]));
+   case "rand":return Math.random();
+   case "srand":return 0;
+   case "sub":case "gsub":{
+    if(node.args.length<2)throw "awk: "+name+" needs arguments\n";
+    var pat=node.args[0].kind==="regex"?node.args[0].v:awkStr(a[0]);
+    var repl=awkStr(a[1]).replace(/&/g,"\u0001");
+    var target=node.args.length>2?lvalue(node.args[2]):
+      {get:function(){return record;},set:function(v){setRecord(v);}};
+    var count=0,re2;
+    try{re2=new RegExp(pat,name==="gsub"?"g":"");}catch(e){return 0;}
+    var newVal=awkStr(target.get()).replace(re2,function(m){
+     count++;return repl.replace(/\u0001/g,m);});
+    target.set(newVal);return count;}
+  }
+  throw "awk: unknown function "+name+"\n";
+ }
+ function awkPrintf(fmt,vals){
+  var vi=0;
+  return fmt.replace(/%([-+ 0#]*)(\d+)?(?:\.(\d+))?([dsfcoxXeEgG%])/g,
+   function(m,fl,w,prec,conv){
+    if(conv==="%")return "%";
+    var v=vals[vi++];
+    var s;
+    if(conv==="d"||conv==="i")s=String(Math.trunc(awkNum(v)));
+    else if(conv==="f")s=awkNum(v).toFixed(prec===undefined?6:+prec);
+    else if(conv==="e"||conv==="E")s=awkNum(v).toExponential(prec===undefined?6:+prec);
+    else if(conv==="g"||conv==="G")s=String(awkNum(v));
+    else if(conv==="c")s=typeof v==="number"?String.fromCharCode(v):awkStr(v).charAt(0);
+    else if(conv==="x"||conv==="X")s=(Math.trunc(awkNum(v))>>>0).toString(16);
+    else if(conv==="o")s=(Math.trunc(awkNum(v))>>>0).toString(8);
+    else{s=awkStr(v);if(prec!==undefined)s=s.slice(0,+prec);}
+    if(conv==="X")s=s.toUpperCase();
+    if(w&&s.length<+w)
+     s=fl.indexOf("-")>=0?s.padEnd(+w):s.padStart(+w,fl.indexOf("0")>=0&&conv!=="s"?"0":" ");
+    return s;});
+ }
+ function execStmt(node){
+  var guard=0;
+  switch(node.kind){
+   case "empty":return;
+   case "block":for(var i=0;i<node.body.length;i++)execStmt(node.body[i]);return;
+   case "print":
+    out+=(node.args.length?node.args.map(function(e){return awkStr(evalE(e));})
+      .join(awkStr(vars.OFS)):record)+awkStr(vars.ORS);return;
+   case "printf":
+    if(node.args.length)out+=awkPrintf(awkStr(evalE(node.args[0])),
+      node.args.slice(1).map(evalE));return;
+   case "expr":evalE(node.e);return;
+   case "if":if(awkTruthy(evalE(node.c)))execStmt(node.then);
+    else if(node.els)execStmt(node.els);return;
+   case "while":while(awkTruthy(evalE(node.c))){
+     if(++guard>100000)throw "awk: loop too long\n";
+     try{execStmt(node.body);}catch(e){
+      if(e&&e.awkBreak)break;if(e&&e.awkContinue)continue;throw e;}}return;
+   case "for":
+    if(node.init)evalE(node.init);
+    while(!node.cond||awkTruthy(evalE(node.cond))){
+     if(++guard>100000)throw "awk: loop too long\n";
+     try{execStmt(node.body);}catch(e){
+      if(e&&e.awkBreak)break;if(!(e&&e.awkContinue))throw e;}
+     if(node.step)evalE(node.step);}
+    return;
+   case "forin":{
+    var keys=Object.keys(arrays[node.arr]||{});
+    for(var ki=0;ki<keys.length;ki++){
+     setVar(node.name,keys[ki]);
+     try{execStmt(node.body);}catch(e){
+      if(e&&e.awkBreak)break;if(!(e&&e.awkContinue))throw e;}}
+    return;}
+   case "next":throw{awkNext:true};
+   case "exit":exitCode=node.code?awkNum(evalE(node.code))|0:0;
+    throw{awkExit:true};
+   case "delete":
+    if(node.idx===null)arrays[node.name]={};
+    else if(arrays[node.name])delete arrays[node.name][awkStr(evalE(node.idx))];
+    return;
+   case "break":throw{awkBreak:true};
+   case "continue":throw{awkContinue:true};
+  }
+ }
+ function runRules(kind){
+  for(var ri=0;ri<rules.length;ri++){
+   var rule=rules[ri];
+   if(kind==="BEGIN"||kind==="END"){
+    if(rule.pat===kind&&rule.action)execStmt(rule.action);
+    continue;}
+   if(rule.pat==="BEGIN"||rule.pat==="END")continue;
+   var match;
+   if(rule.pat===null)match=true;
+   else if(rule.pat2){
+    if(!rule.inRange){match=awkTruthy(evalE(rule.pat));if(match)rule.inRange=true;}
+    else{match=true;if(awkTruthy(evalE(rule.pat2)))rule.inRange=false;}
+   }else match=awkTruthy(evalE(rule.pat));
+   if(match){
+    if(rule.action)execStmt(rule.action);
+    else out+=record+awkStr(vars.ORS);
+   }
+  }
+ }
+ try{
+  runRules("BEGIN");
+  if(!stop){
+   var inputs=files.length?files:[null];
+   for(var fi=0;fi<inputs.length&&exitCode===null;fi++){
+    var text=stdin||"",fname="-";
+    if(inputs[fi]){
+     var fn=nodeAt(inputs[fi]);
+     if(!fn||fn.type!=="f"){out+="awk: "+inputs[fi]+": cannot open\n";lastStatus=1;continue;}
+     text=fn.content;fname=inputs[fi];}
+    vars.FILENAME=fname;
+    var ls=linesOf(text);
+    for(var li=0;li<ls.length;li++){
+     vars.NR++;setRecord(ls[li]);
+     try{runRules("main");}
+     catch(e){if(e&&e.awkNext)continue;throw e;}
+     if(exitCode!==null)break;
+    }
+   }
+  }
+  try{runRules("END");}catch(e){if(!(e&&e.awkExit))throw e;}
+ }catch(e){
+  if(e&&e.awkExit){/* fall through */}
+  else if(typeof e==="string"){lastStatus=1;return out+e;}
+  else throw e;
+ }
+ lastStatus=exitCode===null?(lastStatus===1?1:0):exitCode;
+ return out;
+}
+
+// ---- sed, a small one ----
+function runSed(args,stdin){
+ var quiet=false,scripts=[],files=[],i=0;
+ for(;i<args.length;i++){
+  var a=args[i];
+  if(a==="-n")quiet=true;
+  else if(a==="-e"){if(i+1>=args.length)return "usage: sed [-n] script [file ...]\n";scripts.push(args[++i]);}
+  else if(a==="-f"){if(i+1>=args.length)return "usage: sed -f scriptfile [file ...]\n";
+   var sf=nodeAt(args[++i]);if(!sf||sf.type!=="f")return "sed: "+args[i]+": cannot open\n";scripts.push(sf.content);}
+  else if(a[0]==="-"&&a.length>1&&!scripts.length)
+   return "sed: "+a+": unknown option\nusage: sed [-n] script [file ...]\n";
+  else break;
+ }
+ if(!scripts.length){
+  if(i>=args.length)return "usage: sed [-n] script [file ...]\n";
+  scripts.push(args[i++]);}
+ files=args.slice(i);
+ var src=scripts.join("\n");
+ // parse commands
+ var cmds=[],labels={},pos=0;
+ function skipSpace(){while(pos<src.length&&/[ \t]/.test(src[pos]))pos++;}
+ function parseAddr(){
+  skipSpace();
+  if(pos>=src.length)return null;
+  var c=src[pos];
+  if(/[0-9]/.test(c)){var n=src.slice(pos).match(/^\d+/)[0];pos+=n.length;return{num:+n};}
+  if(c==="$"){pos++;return{last:true};}
+  if(c==="/"){pos++;var re="";
+   while(pos<src.length&&src[pos]!=="/"){
+    if(src[pos]==="\\"&&pos+1<src.length){re+=src[pos]+src[pos+1];pos+=2;}
+    else re+=src[pos++];}
+   if(pos>=src.length)throw "sed: unterminated address\n";
+   pos++;return{regex:re};}
+  return null;
+ }
+ function parseDelimited(delim){
+  if(delim===undefined)delim=src[pos++];
+  var s="";
+  while(pos<src.length&&src[pos]!==delim){
+   if(src[pos]==="\\"&&pos+1<src.length){
+    if(src[pos+1]===delim){s+=delim;pos+=2;}
+    else{s+=src[pos]+src[pos+1];pos+=2;}}
+   else s+=src[pos++];}
+  if(pos>=src.length)throw "sed: unterminated substitute\n";
+  pos++;return s;
+ }
+ function parseCmds(endBrace){
+  while(pos<src.length){
+   skipSpace();
+   if(pos>=src.length)break;
+   if(src[pos]==="\n"||src[pos]===";"){pos++;continue;}
+   if(src[pos]==="#"){while(pos<src.length&&src[pos]!=="\n")pos++;continue;}
+   if(src[pos]==="}"){
+    if(endBrace){pos++;return;}
+    throw "sed: unexpected }\n";}
+   var a1=parseAddr(),a2=null;
+   skipSpace();
+   if(a1&&src[pos]===","){pos++;a2=parseAddr();
+    if(!a2)throw "sed: bad address\n";}
+   skipSpace();
+   var neg=false;
+   if(src[pos]==="!"){neg=true;pos++;skipSpace();}
+   if(pos>=src.length)throw "sed: missing command\n";
+   var c=src[pos++];
+   if(c==="{"){
+    var start=cmds.length;
+    cmds.push({cmd:"{",a1:a1,a2:a2,neg:neg,inRange:false});
+    parseCmds(true);
+    cmds.push({cmd:"}",jump:start});
+    cmds[start].jump=cmds.length-1;
+    continue;}
+   if(c===":"){skipSpace();var lab="";
+    while(pos<src.length&&/[A-Za-z0-9_]/.test(src[pos]))lab+=src[pos++];
+    labels[lab]=cmds.length;continue;}
+   if(c==="s"){
+    if(pos>=src.length)throw "sed: bad substitute\n";
+    var sdelim=src[pos],pat=parseDelimited(),rep=parseDelimited(sdelim),flags="";
+    while(pos<src.length&&/[a-z0-9]/.test(src[pos]))flags+=src[pos++];
+    cmds.push({cmd:"s",a1:a1,a2:a2,neg:neg,pat:pat,rep:rep,flags:flags,inRange:false});
+    continue;}
+   if(c==="y"){
+    var ydelim=src[pos],from=parseDelimited(),to=parseDelimited(ydelim);
+    cmds.push({cmd:"y",a1:a1,a2:a2,neg:neg,from:from,to:to,inRange:false});
+    continue;}
+   if(c==="a"||c==="i"||c==="c"){
+    if(src[pos]==="\\")pos++;
+    var text="";
+    if(src[pos]==="\n")pos++;
+    while(pos<src.length&&src[pos]!=="\n")text+=src[pos++];
+    cmds.push({cmd:c,a1:a1,a2:a2,neg:neg,text:text,inRange:false});
+    continue;}
+   if(c==="b"||c==="t"){
+    skipSpace();var lab2="";
+    while(pos<src.length&&/[A-Za-z0-9_]/.test(src[pos]))lab2+=src[pos++];
+    cmds.push({cmd:c,a1:a1,a2:a2,neg:neg,label:lab2,inRange:false});
+    continue;}
+   if("dpnqNhHgGx=".indexOf(c)>=0){
+    cmds.push({cmd:c,a1:a1,a2:a2,neg:neg,inRange:false});continue;}
+   throw "sed: unknown command: "+c+"\n";
+  }
+  if(endBrace)throw "sed: missing }\n";
+ }
+ try{parseCmds(false);}
+ catch(e){lastStatus=1;return typeof e==="string"?e:"sed: syntax error\n";}
+ function bre(pat){
+  var out2="";
+  for(var bi=0;bi<pat.length;bi++){
+   var bc=pat[bi];
+   if(bc==="\\"&&bi+1<pat.length){
+    var bn=pat[++bi];
+    if("(){}+?|".indexOf(bn)>=0)out2+=bn;
+    else if(bn==="n")out2+="\n";
+    else if(bn==="t")out2+="\t";
+    else out2+="\\"+bn;
+   }else if("+?|(){}".indexOf(bc)>=0)out2+="\\"+bc;
+   else out2+=bc;
+  }
+  return out2;
+ }
+ var inputs=files.length?files:[null],out="";
+ for(var fi=0;fi<inputs.length;fi++){
+  var text=stdin||"";
+  if(inputs[fi]){
+   var fn=nodeAt(inputs[fi]);
+   if(!fn||fn.type!=="f"){out+="sed: "+inputs[fi]+": cannot open\n";lastStatus=1;continue;}
+   text=fn.content;}
+  var ls=linesOf(text),hold="",quit=false;
+  cmds.forEach(function(cm){cm.inRange=false;});
+  for(var li=0;li<ls.length&&!quit;li++){
+   var pattern=ls[li],deleted=false,subbed=false,appendix=[];
+   function addrHit(addr){
+    if(!addr)return true;
+    if(addr.num!==undefined)return li+1===addr.num;
+    if(addr.last)return li===ls.length-1;
+    try{return new RegExp(bre(addr.regex)).test(pattern);}catch(e){return false;}
+   }
+   function selected(cm){
+    var hit;
+    if(cm.a1&&cm.a2){
+     if(!cm.inRange){hit=addrHit(cm.a1);if(hit)cm.inRange=true;}
+     else{hit=true;if(addrHit(cm.a2))cm.inRange=false;}
+    }else hit=addrHit(cm.a1);
+    return cm.neg?!hit:hit;
+   }
+   var ci=0,guard=0;
+   while(ci<cmds.length){
+    if(++guard>10000)break;
+    var cm=cmds[ci];
+    if(cm.cmd==="}"){ci++;continue;}
+    if(!selected(cm)){
+     ci=cm.cmd==="{"?cm.jump+1:ci+1;continue;}
+    switch(cm.cmd){
+     case "{":ci++;break;
+     case "d":deleted=true;ci=cmds.length;break;
+     case "p":out+=pattern+"\n";ci++;break;
+     case "=":out+=(li+1)+"\n";ci++;break;
+     case "q":
+      if(!quiet&&!deleted)out+=pattern+"\n";
+      appendix.forEach(function(t){out+=t+"\n";});
+      quit=true;deleted=true;ci=cmds.length;break;
+     case "n":
+      if(!quiet)out+=pattern+"\n";
+      appendix.forEach(function(t){out+=t+"\n";});appendix=[];
+      if(li+1<ls.length){li++;pattern=ls[li];subbed=false;}
+      else{deleted=true;ci=cmds.length;break;}
+      ci++;break;
+     case "N":
+      if(li+1<ls.length){li++;pattern+="\n"+ls[li];}
+      ci++;break;
+     case "h":hold=pattern;ci++;break;
+     case "H":hold=hold?hold+"\n"+pattern:pattern;ci++;break;
+     case "g":pattern=hold;ci++;break;
+     case "G":pattern=pattern+"\n"+hold;ci++;break;
+     case "x":var tmp=pattern;pattern=hold;hold=tmp;ci++;break;
+     case "a":appendix.push(cm.text);ci++;break;
+     case "i":out+=cm.text+"\n";ci++;break;
+     case "c":
+      if(!cm.a2||!cm.inRange)out+=cm.text+"\n";
+      deleted=true;ci=cmds.length;break;
+     case "y":
+      pattern=pattern.split("").map(function(ch){
+       var ix=cm.from.indexOf(ch);return ix>=0?(cm.to[ix]||ch):ch;}).join("");
+      ci++;break;
+     case "b":
+      ci=cm.label&&labels[cm.label]!==undefined?labels[cm.label]:cmds.length;break;
+     case "t":
+      if(subbed){subbed=false;
+       ci=cm.label&&labels[cm.label]!==undefined?labels[cm.label]:cmds.length;}
+      else ci++;break;
+     case "s":{
+      var re;
+      try{re=new RegExp(bre(cm.pat),(cm.flags.indexOf("g")>=0||/\d/.test(cm.flags))?"g":"");}
+      catch(e){re=null;}
+      if(re){
+       var nth=/\d/.test(cm.flags)?+cm.flags.match(/\d/)[0]:0,seen=0;
+       var before=pattern;
+       pattern=pattern.replace(re,function(){
+        var m=arguments[0],groups=[].slice.call(arguments,1,-2);
+        seen++;
+        if(nth&&seen!==nth)return m;
+        var rep=cm.rep.replace(/&/g,"\u0001")
+          .replace(/\\([1-9])/g,function(_,d){return groups[+d-1]||"";})
+          .replace(/\u0001/g,m)
+          .replace(/\\n/g,"\n").replace(/\\t/g,"\t");
+        return rep;});
+       if(pattern!==before){
+        subbed=true;
+        if(cm.flags.indexOf("p")>=0)out+=pattern+"\n";
+       }
+      }
+      ci++;break;}
+     default:ci++;
+    }
+   }
+   if(!deleted&&!quiet)out+=pattern+"\n";
+   appendix.forEach(function(t){out+=t+"\n";});
+  }
+ }
+ if(lastStatus!==1)lastStatus=0;
+ return out;
+}
+
+// ---- sh, Bourne 1979 style. no bash, no fish ----
+var exported={HOME:1,PATH:1,USER:1,LOGNAME:1,SHELL:1,TERM:1,PWD:1};
+var shFuncs={},shPos=[],shName="sh",shPid=42,bgPid="",scriptDepth=0,funcDepth=0;
+var xtrace=false,errexit=false,readonlyVars={},trap0=null,loopDepth=0;
+function shErr(m){return "sh: "+m+"\n";}
+function globMatch(pat,str){
+ var re="^";
+ for(var i=0;i<pat.length;i++){
+  var c=pat[i];
+  if(c==="*")re+=".*";
+  else if(c==="?")re+=".";
+  else if(c==="["){
+   var j=i+1;if(pat[j]==="!"||pat[j]==="^")j++;
+   if(pat[j]==="]")j++;
+   while(j<pat.length&&pat[j]!=="]")j++;
+   if(j>=pat.length)re+="\\[";
+   else{var cls=pat.slice(i+1,j);
+    if(cls[0]==="!")cls="^"+cls.slice(1);
+    re+="["+cls.replace(/\\/g,"\\\\")+"]";i=j;}
+  }
+  else re+=c.replace(/[.+^${}()|\\]/g,"\\$&");
+ }
+ try{return new RegExp(re+"$").test(str);}catch(e){return false;}
+}
+function globExpand(pat){
+ var absolute=pat[0]==="/";
+ var comps=pat.split("/").filter(function(x){return x!=="";});
+ var cur=[{path:absolute?"/":".",node:nodeAt(absolute?"/":".")}];
+ for(var ci=0;ci<comps.length;ci++){
+  var comp=comps[ci],nextCur=[];
+  cur.forEach(function(ent){
+   if(!ent.node||ent.node.type!=="d")return;
+   if(/[*?[]/.test(comp)){
+    Object.keys(ent.node.children).sort().forEach(function(name){
+     if(name[0]==="."&&comp[0]!==".")return;
+     if(globMatch(comp,name))
+      nextCur.push({path:ent.path==="."?name:(ent.path==="/" ?"/"+name:ent.path+"/"+name),
+        node:ent.node.children[name]});
+    });
+   }else{
+    var child=comp==="."?ent.node:comp===".."?(nodeAt(ent.path+"/..")||ent.node):ent.node.children[comp];
+    if(child)nextCur.push({path:ent.path==="."?comp:(ent.path==="/" ?"/"+comp:ent.path+"/"+comp),node:child});
+   }
+  });
+  cur=nextCur;
+  if(!cur.length)return null;
+ }
+ return cur.map(function(e){return e.path;});
+}
+// tokenizer. a word is segments: {s, q} q:0 bare 1 'x' 2 "x" 3 \x 4 `x`
+function shTokenize(text){
+ var toks=[],i=0,pendingHeredocs=[];
+ function isBlank(c){return c===" "||c==="\t"||c==="\r";}
+ while(i<text.length){
+  var c=text[i];
+  if(isBlank(c)){i++;continue;}
+  if(c==="#"){while(i<text.length&&text[i]!=="\n")i++;continue;}
+  if(c==="\\"&&text[i+1]==="\n"){i+=2;continue;}
+  if(c==="\n"){
+   i++;toks.push({t:"\n"});
+   pendingHeredocs.forEach(function(hd){
+    var body="";
+    while(i<text.length){
+     var eol=text.indexOf("\n",i);
+     if(eol<0)eol=text.length;
+     var line=text.slice(i,eol);
+     i=eol<text.length?eol+1:eol;
+     var cmp=hd.stripTabs?line.replace(/^\t+/,""):line;
+     if(cmp===hd.delim)break;
+     body+=(hd.stripTabs?line.replace(/^\t+/,""):line)+"\n";
+    }
+    hd.token.body=body;
+   });
+   pendingHeredocs=[];
+   continue;}
+  if(c===";"&&text[i+1]===";"){toks.push({t:";;"});i+=2;continue;}
+  if(c==="&"&&text[i+1]==="&"){toks.push({t:"&&"});i+=2;continue;}
+  if(c==="|"&&text[i+1]==="|"){toks.push({t:"||"});i+=2;continue;}
+  if(c===";"||c==="&"||c==="|"||c==="("||c===")"){toks.push({t:c});i++;continue;}
+  if((c==="{"||c==="}")&&(i+1>=text.length||/[\s;|&()]/.test(text[i+1]))){
+   toks.push({t:c});i++;continue;}
+  // redirections, with optional fd digit
+  var rm=text.slice(i).match(/^(\d)?(<<-|<<|>>|>&|<&|<>|>|<)(\d|-|&)?/);
+  if(rm&&(c==="<"||c===">"||/\d/.test(c))){
+   var op=rm[2],fd=rm[1]!==undefined?+rm[1]:(op[0]==="<"?0:1);
+   i+=rm[0].length;
+   if(op===">&"||op==="<&"){
+    toks.push({t:"redir",fd:fd,op:op,dup:rm[3]||""});continue;}
+   var tok={t:"redir",fd:fd,op:op};
+   toks.push(tok);
+   if(op==="<<"||op==="<<-"){
+    while(i<text.length&&isBlank(text[i]))i++;
+    var delim="",quoted=false;
+    while(i<text.length&&!/[\s;|&()<>]/.test(text[i])){
+     if(text[i]==="'"||text[i]==='"'){quoted=true;var q=text[i++];
+      while(i<text.length&&text[i]!==q)delim+=text[i++];
+      i++;}
+     else if(text[i]==="\\"){quoted=true;delim+=text[++i];i++;}
+     else delim+=text[i++];
+    }
+    tok.heredoc=true;tok.quoted=quoted;
+    pendingHeredocs.push({delim:delim,stripTabs:op==="<<-",token:tok});
+   }
+   continue;
+  }
+  // a word
+  var segs=[],cur="";
+  function flushCur(){if(cur){segs.push({s:cur,q:0});cur="";}}
+  while(i<text.length){
+   c=text[i];
+   if(isBlank(c)||c==="\n"||c===";"||c==="&"||c==="|"||c==="("||c===")"||c==="<"||c===">")break;
+   if(c==="'"){flushCur();i++;var sq="";
+    while(i<text.length&&text[i]!=="'")sq+=text[i++];
+    if(i>=text.length)throw{syntax:"unterminated quote"};
+    i++;segs.push({s:sq,q:1});continue;}
+   if(c==='"'){flushCur();i++;var dq="";
+    while(i<text.length&&text[i]!=='"'){
+     if(text[i]==="`"&&dq){segs.push({s:dq,q:2});dq="";}
+     if(text[i]==="`"){i++;var bt="";
+      while(i<text.length&&text[i]!=="`")bt+=text[i++];
+      i++;segs.push({s:bt,q:4});continue;}
+     if(text[i]==="\\"&&(text[i+1]==='"'||text[i+1]==="$"||text[i+1]==="`"||text[i+1]==="\\")){
+      if(dq){segs.push({s:dq,q:2});dq="";}
+      segs.push({s:text[i+1],q:3});i+=2;continue;}
+     if(text[i]==="\\"&&text[i+1]==="\n"){i+=2;continue;}
+     dq+=text[i++];}
+    if(i>=text.length)throw{syntax:"unterminated quote"};
+    i++;segs.push({s:dq,q:2});continue;}
+   if(c==="`"){flushCur();i++;var bt2="";
+    while(i<text.length&&text[i]!=="`")bt2+=text[i++];
+    if(i>=text.length)throw{syntax:"unterminated `"};
+    i++;segs.push({s:bt2,q:4});continue;}
+   if(c==="\\"){
+    if(text[i+1]==="\n"){i+=2;continue;}
+    flushCur();segs.push({s:text[i+1]||"",q:3});i+=2;continue;}
+   cur+=c;i++;
+  }
+  flushCur();
+  if(!segs.length)segs.push({s:"",q:0});
+  toks.push({t:"word",segs:segs});
+ }
+ // heredocs with no trailing newline in the source
+ pendingHeredocs.forEach(function(hd){hd.token.body="";});
+ toks.push({t:"eof"});
+ return toks;
+}
+function wordRaw(w){
+ return w.segs.map(function(s){return s.s;}).join("");
+}
+function isBare(w,text){
+ return w&&w.t==="word"&&w.segs.length===1&&w.segs[0].q===0&&w.segs[0].s===text;
+}
+// parser
+function shParse(text){
+ var toks=shTokenize(text),ti=0;
+ function peek(){return toks[ti];}
+ function next(){return toks[ti++];}
+ function syntax(m){throw{syntax:m||"syntax error"};}
+ function skipSeps(){while(peek().t===";"||peek().t==="\n")ti++;}
+ function atStop(stops){
+  var tk=peek();
+  if(tk.t==="eof"||tk.t===")"||tk.t==="}"||tk.t===";;")return true;
+  if(tk.t==="word"&&tk.segs.length===1&&tk.segs[0].q===0&&
+     stops.indexOf(tk.segs[0].s)>=0)return true;
+  return false;
+ }
+ function parseList(stops){
+  var items=[];
+  skipSeps();
+  while(!atStop(stops)){
+   var node=parseAndOr();
+   var bg=false;
+   if(peek().t==="&"){next();bg=true;}
+   items.push({node:node,bg:bg});
+   if(bg)skipSeps();
+   else if(peek().t===";"||peek().t==="\n")skipSeps();
+   else if(!atStop(stops))syntax();
+  }
+  return{kind:"list",items:items};
+ }
+ function parseAndOr(){
+  var left=parsePipeline();
+  while(peek().t==="&&"||peek().t==="||"){
+   var op=next().t;
+   while(peek().t==="\n")ti++;
+   left={kind:"andor",op:op,left:left,right:parsePipeline()};}
+  return left;
+ }
+ function parsePipeline(){
+  var stages=[parseCommand()];
+  while(peek().t==="|"){
+   next();while(peek().t==="\n")ti++;
+   stages.push(parseCommand());}
+  return stages.length===1?stages[0]:{kind:"pipe",stages:stages};
+ }
+ function parseRedirs(){
+  var redirs=[];
+  while(peek().t==="redir"){
+   var r=next();
+   if(r.dup!==undefined){redirs.push(r);continue;}
+   if(r.heredoc){redirs.push(r);continue;}
+   if(peek().t!=="word")syntax();
+   r.target=next();redirs.push(r);}
+  return redirs;
+ }
+ function expectWord(w){
+  if(!isBare(peek(),w))syntax();
+  ti++;
+ }
+ function parseCommand(){
+  var tk=peek();
+  if(tk.t==="("){
+   next();var body=parseList([]);
+   if(peek().t!==")")syntax();
+   next();return{kind:"subshell",body:body,redirs:parseRedirs()};}
+  if(tk.t==="{"){
+   next();var bbody=parseList([]);
+   if(peek().t!=="}")syntax();
+   next();return{kind:"brace",body:bbody,redirs:parseRedirs()};}
+  if(tk.t==="word"&&tk.segs.length===1&&tk.segs[0].q===0){
+   var kw=tk.segs[0].s;
+   if(kw==="if"){
+    next();var cond=parseList(["then"]);expectWord("then");
+    var then=parseList(["elif","else","fi"]),els=null;
+    while(isBare(peek(),"elif")){
+     next();var c2=parseList(["then"]);expectWord("then");
+     var t2=parseList(["elif","else","fi"]);
+     els={kind:"list",items:[{node:{kind:"if",cond:c2,then:t2,els:null},bg:false}]};
+     // chain further elif/else into the nested if
+     var tail=els.items[0].node;
+     while(isBare(peek(),"elif")){
+      next();var c3=parseList(["then"]);expectWord("then");
+      var t3=parseList(["elif","else","fi"]);
+      tail.els={kind:"list",items:[{node:{kind:"if",cond:c3,then:t3,els:null},bg:false}]};
+      tail=tail.els.items[0].node;}
+     if(isBare(peek(),"else")){next();tail.els=parseList(["fi"]);}
+     break;
+    }
+    if(!els&&isBare(peek(),"else")){next();els=parseList(["fi"]);}
+    expectWord("fi");
+    return{kind:"if",cond:cond,then:then,els:els,redirs:parseRedirs()};}
+   if(kw==="while"||kw==="until"){
+    next();var wcond=parseList(["do"]);expectWord("do");
+    var wbody=parseList(["done"]);expectWord("done");
+    return{kind:kw,cond:wcond,body:wbody,redirs:parseRedirs()};}
+   if(kw==="for"){
+    next();
+    var nameTok=next();
+    if(!nameTok||nameTok.t!=="word"||!/^[A-Za-z_]\w*$/.test(wordRaw(nameTok)))syntax();
+    var words=null;
+    skipSeps();
+    if(isBare(peek(),"in")){
+     next();words=[];
+     while(peek().t==="word")words.push(next());
+    }
+    skipSeps();expectWord("do");
+    var fbody=parseList(["done"]);expectWord("done");
+    return{kind:"for",name:wordRaw(nameTok),words:words,body:fbody,redirs:parseRedirs()};}
+   if(kw==="case"){
+    next();
+    if(peek().t!=="word")syntax();
+    var subject=next();
+    skipSeps();expectWord("in");skipSeps();
+    var arms=[];
+    while(!isBare(peek(),"esac")){
+     if(peek().t==="(")next();
+     var pats=[];
+     while(true){
+      if(peek().t!=="word")syntax();
+      pats.push(next());
+      if(peek().t==="|"){next();continue;}
+      break;}
+     if(peek().t!==")")syntax();
+     next();
+     var abody=parseList(["esac"]);
+     arms.push({pats:pats,body:abody});
+     if(peek().t===";;"){next();skipSeps();}
+     else break;
+    }
+    skipSeps();expectWord("esac");
+    return{kind:"case",subject:subject,arms:arms,redirs:parseRedirs()};}
+   if(["then","else","elif","fi","do","done","esac","in"].indexOf(kw)>=0)syntax();
+   // function definition: name ( ) command
+   if(/^[A-Za-z_]\w*$/.test(kw)&&toks[ti+1]&&toks[ti+1].t==="("&&
+      toks[ti+2]&&toks[ti+2].t===")"){
+    ti+=3;skipSeps();
+    var fdef=parseCommand();
+    return{kind:"funcdef",name:kw,body:fdef};}
+  }
+  // simple command
+  var assigns=[],words=[],redirs=[],seenWord=false;
+  while(true){
+   var t2=peek();
+   if(t2.t==="redir"){redirs=redirs.concat(parseRedirs());continue;}
+   if(t2.t!=="word")break;
+   var raw=wordRaw(t2);
+   if(!seenWord&&t2.segs[0].q===0&&/^[A-Za-z_]\w*=/.test(raw)){
+    assigns.push(next());continue;}
+   seenWord=true;words.push(next());
+  }
+  if(!assigns.length&&!words.length&&!redirs.length)syntax();
+  return{kind:"simple",assigns:assigns,words:words,redirs:redirs};
+ }
+ var tree=parseList([]);
+ if(peek().t!=="eof")syntax();
+ return tree;
+}
+// expansion
+function paramValue(name){
+ if(name==="?")return String(lastStatus);
+ if(name==="$")return String(shPid);
+ if(name==="#")return String(shPos.length);
+ if(name==="!")return bgPid;
+ if(name==="-")return (xtrace?"x":"")+(errexit?"e":"")+"s";
+ if(name==="0")return shName;
+ if(name==="*"||name==="@")return shPos.join(" ");
+ if(/^[1-9]$/.test(name))return shPos[+name-1]||"";
+ if(name==="PWD")return cwd;
+ return env[name]===undefined?"":env[name];
+}
+function expandDollar(s,i){
+ // s[i] is $, returns {text, next} or null
+ var rest=s.slice(i+1);
+ var m=rest.match(/^([A-Za-z_]\w*|[0-9?#$!*-])/);
+ if(rest[0]==="{"){
+  var depth=0,j=0;
+  for(;j<rest.length;j++){
+   if(rest[j]==="{")depth++;
+   if(rest[j]==="}"){depth--;if(!depth)break;}}
+  if(j>=rest.length)return{text:"$",next:i+1};
+  var inner=rest.slice(1,j);
+  var mm=inner.match(/^([A-Za-z_]\w*|[0-9?#$!*-])(:=|:\?|:\+|:-|=|\?|\+|-)?([\s\S]*)$/);
+  if(!mm)return{text:"",next:i+2+j};
+  var val=paramValue(mm[1]),op=mm[2],word=mm[3]||"";
+  var isSet=mm[1] in env||/^[0-9?#$!*-]$/.test(mm[1]);
+  if(op){
+   var colon=op[0]===":",kind=op[op.length-1];
+   var empty=!isSet||(colon&&val==="");
+   if(kind==="-")val=empty?expandPlain(word):val;
+   else if(kind==="="){if(empty){val=expandPlain(word);
+     if(/^[A-Za-z_]\w*$/.test(mm[1]))env[mm[1]]=val;}}
+   else if(kind==="+")val=empty?"":expandPlain(word);
+   else if(kind==="?"){if(empty)throw{shFatal:(word?expandPlain(word):mm[1]+": parameter null or not set")+"\n"};}
+  }
+  return{text:val,next:i+2+j};
+ }
+ if(!m)return null;
+ return{text:paramValue(m[1]),next:i+1+m[1].length};
+}
+function runSubst(cmd){
+ var saved=saveShellState();
+ var out="",status=0;
+ try{
+  var tree=shParse(cmd);
+  out=execNode(tree,{stdin:""}).out;
+  status=lastStatus;
+ }catch(e){
+  if(e&&e.sentinel)out=e.sentinel;
+  else if(e&&e.exitNow)status=e.status||0;
+  else if(e&&e.syntax)out="syntax error\n";
+  else throw e;
+ }
+ restoreShellState(saved);
+ lastStatus=status;
+ return out.replace(/\n+$/,"");
+}
+function expandPlain(s){
+ // parameter and backtick expansion in a plain string (heredocs, ${..:-word})
+ var out="",i=0;
+ while(i<s.length){
+  if(s[i]==="\\"&&(s[i+1]==="$"||s[i+1]==="`"||s[i+1]==="\\")){
+   out+=s[i+1];i+=2;continue;}
+  if(s[i]==="`"){
+   var j=s.indexOf("`",i+1);
+   if(j<0){out+=s.slice(i);break;}
+   out+=runSubst(s.slice(i+1,j));i=j+1;continue;}
+  if(s[i]==="$"){
+   var d=expandDollar(s,i);
+   if(d){out+=d.text;i=d.next;continue;}}
+  out+=s[i++];
+ }
+ return out;
+}
+function expandWordFields(w){
+ // returns array of fields, with globbing and splitting applied
+ var fields=[{s:"",started:false,glob:false}];
+ function cur(){return fields[fields.length-1];}
+ function addText(text,quoted,globEligible){
+  if(quoted){
+   cur().s+=text;cur().started=true;
+   if(globEligible)cur().glob=true;
+   return;}
+  var parts=text.split(/([ \t\n]+)/);
+  parts.forEach(function(part,ix){
+   if(ix%2===1){ // separator
+    if(cur().started)fields.push({s:"",started:false,glob:false});
+   }else if(part!==""){
+    cur().s+=part;cur().started=true;
+    if(globEligible)cur().glob=true;
+   }});
+ }
+ w.segs.forEach(function(seg){
+  if(seg.q===1||seg.q===3){addText(seg.s,true,false);return;}
+  if(seg.q===4){addText(runSubst(seg.s),false,true);return;}
+  if(seg.q===2){
+   // double quotes: $ and ` still work, no splitting. $@ is special
+   var s=seg.s,i=0,buf="";
+   function flush(){if(buf){addText(buf,true,false);buf="";}else if(!cur().started){cur().started=true;}}
+   while(i<s.length){
+    if(s[i]==="$"&&(s[i+1]==="@"||s[i+1]==="*")){
+     flush();
+     if(s[i+1]==="*"){addText(shPos.join(" "),true,false);}
+     else{
+      shPos.forEach(function(arg,ix){
+       if(ix>0)fields.push({s:"",started:false,glob:false});
+       addText(arg,true,false);});
+      if(!shPos.length)cur().started=false;
+     }
+     i+=2;continue;}
+    if(s[i]==="`"){
+     var j=s.indexOf("`",i+1);
+     if(j>=0){flush();addText(runSubst(s.slice(i+1,j)),true,false);i=j+1;continue;}}
+    if(s[i]==="$"){
+     var d=expandDollar(s,i);
+     if(d){buf+=d.text;i=d.next;continue;}}
+    buf+=s[i++];
+   }
+   flush();
+   if(!s.length)cur().started=true;
+   return;
+  }
+  // bare segment
+  var s2=seg.s,i2=0,buf2="";
+  function flush2(){if(buf2){addText(buf2,true,true);buf2="";}}
+  while(i2<s2.length){
+   if(s2[i2]==="$"){
+    var d2=expandDollar(s2,i2);
+    if(d2){flush2();addText(d2.text,false,true);i2=d2.next;continue;}}
+   buf2+=s2[i2++];
+  }
+  flush2();
+ });
+ var result=[];
+ fields.forEach(function(f){
+  if(!f.started)return;
+  if(f.glob&&/[*?[]/.test(f.s)){
+   var hits=globExpand(f.s);
+   if(hits){result=result.concat(hits);return;}}
+  result.push(f.s);
+ });
+ return result;
+}
+function expandWordNoSplit(w){
+ var f=expandWordFields(w);
+ return f.length?f.join(" "):"";
+}
+function assignParts(w){
+ var raw=wordRaw(w),eq=raw.indexOf("=");
+ var name=raw.slice(0,eq);
+ // rebuild value word from segments after the =
+ var segs=[],skip=eq+1;
+ w.segs.forEach(function(seg){
+  if(skip>=seg.s.length){skip-=seg.s.length;return;}
+  if(skip>0){segs.push({s:seg.s.slice(skip),q:seg.q});skip=0;}
+  else segs.push(seg);});
+ if(!segs.length)segs.push({s:"",q:2});
+ var fields=expandWordFields({t:"word",segs:segs});
+ return{name:name,value:fields.join(" ")};
+}
+function saveShellState(){
+ return{cwd:cwd,oldcwd:oldcwd,env:Object.assign({},env),
+  exported:Object.assign({},exported),funcs:Object.assign({},shFuncs),
+  pos:shPos.slice(),name:shName,umask:umaskVal,xtrace:xtrace,
+  errexit:errexit,readonly:Object.assign({},readonlyVars),trap0:trap0};
+}
+function restoreShellState(s){
+ cwd=s.cwd;oldcwd=s.oldcwd;env=s.env;exported=s.exported;shFuncs=s.funcs;
+ shPos=s.pos;shName=s.name;umaskVal=s.umask;xtrace=s.xtrace;
+ errexit=s.errexit;readonlyVars=s.readonly;trap0=s.trap0;
+ env.PWD=cwd;
+}
+function setVar(name,value){
+ if(readonlyVars[name])throw{shFatal:name+": is read only\n"};
+ env[name]=value;
+ if(name==="PWD")cwd=value;
+}
+// redirections: returns {stdin, outTarget, errTarget, dupErrToOut, dupOutToErr, error}
+function prepRedirs(redirs,ctx){
+ var r={stdin:ctx.stdin,outFile:null,outAppend:false,errFile:null,
+        errAppend:false,errToOut:false,outToErr:false,error:null};
+ for(var i=0;i<redirs.length;i++){
+  var rd=redirs[i];
+  if(rd.dup!==undefined){
+   if(rd.fd===2&&rd.dup==="1")r.errToOut=true;
+   else if(rd.fd===1&&rd.dup==="2")r.outToErr=true;
+   else if(rd.dup==="-"){}
+   else r.error="sh: bad redirection\n";
+   continue;}
+  if(rd.heredoc){
+   r.stdin=rd.quoted?(rd.body||""):expandPlain(rd.body||"");
+   continue;}
+  var target=expandWordNoSplit(rd.target);
+  if(rd.op==="<"||rd.op==="<>"&&rd.fd===0){
+   var n=nodeAt(target);
+   if(!n||n.type==="d"){r.error=target+": cannot open\n";return r;}
+   r.stdin=n.type==="f"?n.content:"";
+  }else if(rd.fd===2){
+   r.errFile=target;r.errAppend=rd.op===">>";
+   if(!r.errAppend)writeFile(target,"",false);
+  }else{
+   r.outFile=target;r.outAppend=rd.op===">>";
+   if(!r.outAppend){
+    var werr=writeFile(target,"",false);
+    if(werr&&typeof werr==="string"){r.error=werr;return r;}
+   }
+  }
+ }
+ return r;
+}
+function writeFile(path,data,append){
+ if(path==="/dev/null")return null;
+ if(path==="/dev/tty"||path==="/dev/tty0"||path==="/dev/console")
+  return{tty:data};
+ if(dead)return path+": cannot create\n";
+ var pp=parentOf(path);
+ if(!pp||!pp.parent||pp.parent.type!=="d")return path+": cannot create\n";
+ var ex=pp.parent.children[pp.name];
+ if(ex&&ex.type==="d")return path+": is a directory\n";
+ if(!canWriteDir(pp.parent))return path+": cannot create\n";
+ if(append&&ex&&ex.type==="f"){ex.content+=data;ex.mtime=Date.now();}
+ else{var nf=F(data);nf.mtime=Date.now();if(ex)nf.mode=ex.mode;
+  pp.parent.children[pp.name]=nf;}
+ return null;
+}
+function applyRedirs(r,result){
+ var out=result.out||"",err=result.err||"";
+ if(r.errToOut){out+=err;err="";}
+ if(r.outToErr){err+=out;out="";}
+ var shown="";
+ if(r.outFile){
+  var w=writeFile(r.outFile,out,r.outAppend);
+  if(w&&w.tty)shown+=w.tty;
+  else if(w)err+=w;
+ }else shown+=out;
+ if(r.errFile){
+  var w2=writeFile(r.errFile,err,r.errAppend);
+  if(w2&&w2.tty)shown+=w2.tty;
+ }else shown+=err;
+ return{out:shown,status:result.status};
+}
+function looksLikeError(text){
+ return /: not found|: permission denied|: cannot|: no such|: unknown|: is a directory|: not a directory|: bad |^usage:|^syntax error|^sh: |: file exists|: directory not empty|: not owner|: must be|: already mounted|: no mail|: unknown user|: operation not permitted/.test(text);
+}
+var SH_BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export",
+ "readonly","shift","break","continue","return",":",".","eval","read",
+ "exec","trap","wait","true","false","env"];
+function execSimple(node,ctx){
+ var assigns=node.assigns.map(assignParts);
+ var argv=[];
+ node.words.forEach(function(w){argv=argv.concat(expandWordFields(w));});
+ var r=prepRedirs(node.redirs,ctx);
+ if(r.error){lastStatus=1;return{out:r.error,status:1};}
+ if(!argv.length){
+  try{assigns.forEach(function(a){setVar(a.name,a.value);});}
+  catch(e){
+   if(e&&e.shFatal){lastStatus=1;return applyRedirs(r,{out:"",err:e.shFatal,status:1});}
+   throw e;}
+  var hadSubst=node.assigns.some(function(w){
+   return w.segs.some(function(s){return s.q===4;});});
+  if(!hadSubst)lastStatus=0;
+  return applyRedirs(r,{out:"",status:lastStatus});
+ }
+ if(xtrace)ctx.trace=(ctx.trace||"")+"+ "+argv.join(" ")+"\n";
+ var savedAssign=[];
+ assigns.forEach(function(a){
+  savedAssign.push([a.name,env[a.name],exported[a.name]]);
+  env[a.name]=a.value;exported[a.name]=1;});
+ function restoreAssigns(){
+  savedAssign.forEach(function(s){
+   if(s[1]===undefined)delete env[s[0]];else env[s[0]]=s[1];
+   if(s[2]===undefined)delete exported[s[0]];else exported[s[0]]=s[2];});
+ }
+ var result,cmdCtx={stdin:r.stdin};
+ try{result=dispatch(argv,r.stdin,cmdCtx);ctx.stdin=cmdCtx.stdin;}
+ finally{restoreAssigns();}
+ if(result.sentinel)throw{sentinel:result.sentinel};
+ lastStatus=result.status;
+ var res=applyRedirs(r,result);
+ if(ctx.trace){res.out=ctx.trace+res.out;ctx.trace="";}
+ return res;
+}
+function dispatch(argv,stdin,ctx){
+ var cmd=argv[0],args=argv.slice(1);
+ if(cmd==="["){
+  if(args[args.length-1]!=="]")return{out:"",err:"[: missing ]\n",status:1};
+  return dispatch(["test"].concat(args.slice(0,-1)),stdin,ctx);}
+ if(SH_BUILTINS.indexOf(cmd)>=0)return shBuiltin(cmd,args,stdin,ctx);
+ if(shFuncs[cmd]){
+  if(funcDepth>60)return{out:"",err:shErr("function recursion too deep"),status:1};
+  var savedPos=shPos,savedName=shName;
+  shPos=args;funcDepth++;
+  try{
+   var fres=execNode(shFuncs[cmd],{stdin:stdin});
+   return{out:fres.out,status:lastStatus};
+  }catch(e){
+   if(e&&e.returnNow)return{out:e.out||"",status:e.status};
+   throw e;
+  }finally{shPos=savedPos;shName=savedName;funcDepth--;}
+ }
+ // find the file
+ var exe=null,exePath=null,denied=false;
+ if(cmd.indexOf("/")>=0){
+  exe=nodeAt(cmd);exePath=cmd;
+  if(exe&&exe.type==="d")return{out:"",err:cmd+": permission denied\n",status:1};
+  if(exe&&!(exe.mode&0o111))denied=true;
+ }else{
+  var dirs=(env.PATH||"").split(":");
+  for(var di=0;di<dirs.length;di++){
+   var candPath=(dirs[di]||".")+"/"+cmd;
+   var cand=nodeAt(candPath);
+   if(!cand)continue;
+   if(cand.type==="f"&&(cand.mode&0o111)){exe=cand;exePath=candPath;break;}
+   denied=true;
+  }
+ }
+ if(!exe||denied)
+  return{out:"",err:cmd+(denied?": permission denied\n":": not found\n"),status:1};
+ var base=exePath.split("/").filter(Boolean).pop();
+ if(CMDS.indexOf(base)>=0&&exe.content===""){
+  if(base==="sh")return runShCommand(args,stdin);
+  var prevStatus=lastStatus;
+  var out=runOne(argv,stdin);
+  if(out.indexOf("__ED__")===0||out.indexOf("__SL__")===0||
+     out.indexOf("__EXIT__")===0||out.indexOf("__PANIC__")===0)
+   return{sentinel:out,status:0};
+  var status;
+  if(out==="__FAIL__"){out="";status=1;}
+  else if(["diff","expr","awk","sed"].indexOf(base)>=0)status=lastStatus;
+  else status=statusOf(out,base);
+  lastStatus=status;
+  if(looksLikeError(out)&&status!==0)return{out:"",err:out,status:status};
+  return{out:out,status:status};
+ }
+ // a script file
+ if(exe.content===""&&pathOf(exePath).indexOf("/usr/bin/")===0)
+  return{out:"",err:cmd+": cannot execute\n",status:1};
+ if(exe.type!=="f")return{out:"",err:cmd+": cannot execute\n",status:1};
+ var content=exe.content;
+ if(content.indexOf("\u0000")>=0)
+  return{out:"",err:cmd+": cannot execute\n",status:1};
+ if(content.indexOf("#!")===0){
+  var firstLine=content.split("\n")[0];
+  if(firstLine.indexOf("sh")<0)
+   return{out:"",err:cmd+": cannot execute\n",status:1};
+ }
+ return runScript(content,cmd,args,stdin);
+}
+function runScript(text,name,args,stdin){
+ if(scriptDepth>40)return{out:"",err:shErr("script recursion too deep"),status:1};
+ var saved=saveShellState();
+ // a child shell sees only exported variables
+ var childEnv={};
+ Object.keys(exported).forEach(function(k){
+  if(env[k]!==undefined)childEnv[k]=env[k];});
+ env=childEnv;shFuncs={};readonlyVars={};trap0=null;
+ shPos=args;shName=name;scriptDepth++;
+ var out="",status=0;
+ try{
+  var tree=shParse(text);
+  out=execNode(tree,{stdin:stdin||""}).out;
+  status=lastStatus;
+ }catch(e){
+  if(e&&e.exitNow){status=e.status;out=e.out||"";}
+  else if(e&&e.sentinel){restoreShellState(saved);scriptDepth--;throw e;}
+  else if(e&&e.syntax){out="syntax error\n";status=1;}
+  else if(e&&e.shFatal){out=e.shFatal;status=1;}
+  else if(e&&(e.breakNow||e.continueNow||e.returnNow)){
+   out=shErr("bad break/return");status=1;}
+  else{restoreShellState(saved);scriptDepth--;throw e;}
+ }
+ if(trap0){
+  var t=trap0;trap0=null;
+  try{out+=execNode(shParse(t),{stdin:""}).out;}catch(e2){}
+ }
+ scriptDepth--;
+ restoreShellState(saved);
+ lastStatus=status;
+ return{out:out,status:status};
+}
+function runShCommand(args,stdin){
+ var i=0;
+ while(i<args.length&&args[i][0]==="-"&&args[i].length>1){
+  if(args[i]==="-c"){
+   if(i+1>=args.length)return{out:"",err:"usage: sh -c command\n",status:1};
+   var name=args[i+2]||"sh",rest=args.slice(i+3);
+   return runScript(args[i+1],name,rest,stdin);}
+  if(args[i]==="-x"){xtrace=true;i++;continue;}
+  if(args[i]==="-e"){errexit=true;i++;continue;}
+  if(args[i]==="-v"||args[i]==="-s"){i++;continue;}
+  return{out:"",err:"sh: "+args[i]+": bad option\n",status:1};
+ }
+ if(i>=args.length)return runScript(stdin||"","sh",[],"");
+ var file=args[i],n=nodeAt(file);
+ if(!n||n.type!=="f")
+  return{out:"",err:"sh: "+file+": cannot open\n",status:1};
+ return runScript(n.content,file,args.slice(i+1),stdin);
+}
+function shBuiltin(cmd,args,stdin,ctx){
+ switch(cmd){
+  case ":":case "true":return{out:"",status:0};
+  case "false":return{out:"",status:1};
+  case "pwd":case "echo":case "umask":{
+   var o=runOne([cmd].concat(args),stdin);
+   var st=statusOf(o,cmd);lastStatus=st;
+   return looksLikeError(o)&&st?{out:"",err:o,status:st}:{out:o,status:st};}
+  case "cd":{
+   var o2=runOne(["cd"].concat(args),stdin);
+   var st2=statusOf(o2,"cd");lastStatus=st2;
+   if(!st2)env.PWD=cwd;
+   return looksLikeError(o2)&&st2?{out:"",err:o2,status:st2}:{out:o2,status:st2};}
+  case "set":{
+   if(!args.length){
+    var names=Object.keys(env).sort();
+    return{out:names.map(function(k){return k+"="+env[k];}).join("\n")+"\n",status:0};}
+   var si=0;
+   while(si<args.length&&/^[+-][a-z]+$/.test(args[si])){
+    var sign=args[si][0]==="-";
+    args[si].slice(1).split("").forEach(function(f){
+     if(f==="x")xtrace=sign;
+     if(f==="e")errexit=sign;});
+    si++;}
+   if(si<args.length){
+    if(args[si]==="--")si++;
+    shPos=args.slice(si);}
+   return{out:"",status:0};}
+  case "export":case "readonly":{
+   if(!args.length){
+    var table=cmd==="export"?exported:readonlyVars;
+    var ks=Object.keys(table).filter(function(k){return env[k]!==undefined;}).sort();
+    return{out:ks.map(function(k){return k+"="+env[k];}).join("\n")+(ks.length?"\n":""),status:0};}
+   var err="";
+   args.forEach(function(a){
+    var m=a.match(/^([A-Za-z_]\w*)(=(.*))?$/);
+    if(!m){err+=cmd+": "+a+": bad name\n";return;}
+    if(m[3]!==undefined)env[m[1]]=m[3];
+    if(cmd==="export")exported[m[1]]=1;else readonlyVars[m[1]]=1;});
+   return{out:"",err:err,status:err?1:0};}
+  case "shift":{
+   var n=args.length?parseInt(args[0],10):1;
+   if(isNaN(n)||n<0||n>shPos.length)
+    return{out:"",err:shErr("shift: bad number"),status:1};
+   shPos=shPos.slice(n);return{out:"",status:0};}
+  case "break":case "continue":{
+   var bn=args.length?parseInt(args[0],10):1;
+   if(!loopDepth)return{out:"",err:shErr(cmd+": only meaningful in a loop"),status:1};
+   throw cmd==="break"?{breakNow:bn}:{continueNow:bn};}
+  case "return":{
+   var rn=args.length?parseInt(args[0],10):lastStatus;
+   if(!funcDepth&&!scriptDepth)
+    return{out:"",err:shErr("return: only meaningful in a function"),status:1};
+   throw{returnNow:true,status:isNaN(rn)?0:rn};}
+  case "exit":case "logout":{
+   if(cmd==="logout"&&args.length)
+    return{out:"",err:"usage: logout\n",status:1};
+   if(args.length>1)return{out:"",err:"usage: exit [n]\n",status:1};
+   if(args.length&&!/^-?\d+$/.test(args[0]))
+    return{out:"",err:"sh: exit: "+args[0]+": bad number\n",status:1};
+   var code=args.length?+args[0]:lastStatus;
+   if(scriptDepth>0||funcDepth>0)throw{exitNow:true,status:code};
+   var pre="";
+   if(trap0){var t=trap0;trap0=null;
+    try{pre=execNode(shParse(t),{stdin:""}).out;}catch(e){}}
+   return{sentinel:pre+"__EXIT__",status:code};}
+  case "read":{
+   if(!args.length)return{out:"",err:"usage: read name ...\n",status:1};
+   var data=ctx.stdin||"";
+   if(!data)return{out:"",status:1};
+   var eol=data.indexOf("\n");
+   var line=eol<0?data:data.slice(0,eol);
+   ctx.stdin=eol<0?"":data.slice(eol+1);
+   var words=line.trim()?line.trim().split(/\s+/):[];
+   args.forEach(function(name,ix){
+    env[name]=ix===args.length-1?words.slice(ix).join(" "):(words[ix]||"");});
+   return{out:"",status:0};}
+  case "eval":{
+   if(!args.length)return{out:"",status:0};
+   var res=execNode(shParse(args.join(" ")),ctx);
+   return{out:res.out,status:lastStatus};}
+  case ".":
+   if(!args.length)return{out:"",err:"usage: . file\n",status:1};
+   var dn=nodeAt(args[0]);
+   if(!dn){
+    var dirs=(env.PATH||"").split(":");
+    for(var di=0;di<dirs.length&&!dn;di++)dn=nodeAt((dirs[di]||".")+"/"+args[0]);}
+   if(!dn||dn.type!=="f")
+    return{out:"",err:args[0]+": cannot open\n",status:1};
+   scriptDepth++;
+   try{
+    var sres=execNode(shParse(dn.content),ctx);
+    return{out:sres.out,status:lastStatus};}
+   catch(e){
+    if(e&&e.returnNow)return{out:"",status:e.status};
+    throw e;}
+   finally{scriptDepth--;}
+  case "exec":{
+   if(!args.length)return{out:"",status:0};
+   var eres=dispatch(args,stdin,ctx);
+   if(eres.sentinel)return eres;
+   if(scriptDepth>0)throw{exitNow:true,status:eres.status,out:eres.out+(eres.err||"")};
+   return{sentinel:(eres.out||"")+(eres.err||"")+"__EXIT__",status:eres.status};}
+  case "trap":{
+   if(!args.length)
+    return{out:trap0?"trap -- '"+trap0+"' EXIT\n":"",status:0};
+   if(args.length<2)return{out:"",err:"usage: trap command signal ...\n",status:1};
+   var sig=args[args.length-1];
+   if(sig==="0"||sig==="EXIT")trap0=args[0]===""?null:args[0];
+   return{out:"",status:0};}
+  case "wait":return{out:"",status:0};
+  case "env":{
+   var ei=0,temp=[];
+   while(ei<args.length&&/^[A-Za-z_]\w*=/.test(args[ei])){
+    var kv=args[ei++].split("=");
+    temp.push([kv[0],env[kv[0]],exported[kv[0]]]);
+    env[kv[0]]=kv.slice(1).join("=");exported[kv[0]]=1;}
+   var eres;
+   if(ei>=args.length){
+    var ks=Object.keys(exported).filter(function(k){return env[k]!==undefined;}).sort();
+    eres={out:ks.map(function(k){return k+"="+env[k];}).join("\n")+"\n",status:0};
+   }else eres=dispatch(args.slice(ei),stdin,ctx);
+   temp.forEach(function(t){
+    if(t[1]===undefined)delete env[t[0]];else env[t[0]]=t[1];
+    if(t[2]===undefined)delete exported[t[0]];else exported[t[0]]=t[2];});
+   return eres;}
+ }
+ return{out:"",status:0};
+}
+function execNode(node,ctx){
+ switch(node.kind){
+  case "list":{
+   var out="";
+   for(var i=0;i<node.items.length;i++){
+    var item=node.items[i];
+    if(item.bg){
+     var pid=nextPid++;bgPid=String(pid);
+     var bres=execNode(item.node,{stdin:ctx.stdin});
+     out+=pid+"\n"+bres.out;
+     lastStatus=0;
+    }else{
+     var res;
+     try{res=execNode(item.node,ctx);}
+     catch(e){
+      if(e&&(e.exitNow||e.returnNow))e.out=out+(e.out||"");
+      throw e;}
+     out+=res.out;
+     if(errexit&&lastStatus!==0&&scriptDepth>0)
+      throw{exitNow:true,status:lastStatus,out:out};
+    }
+   }
+   return{out:out};}
+  case "andor":{
+   var left=execNode(node.left,ctx);
+   var go=node.op==="&&"?lastStatus===0:lastStatus!==0;
+   if(!go)return left;
+   var right=execNode(node.right,ctx);
+   return{out:left.out+right.out};}
+  case "pipe":{
+   var data=ctx.stdin,out2="";
+   for(var pi=0;pi<node.stages.length;pi++){
+    var saved=saveShellState();
+    var pres;
+    try{pres=execNode(node.stages[pi],{stdin:data});}
+    finally{restoreShellState(saved);}
+    data=pres.out;
+   }
+   return{out:data};}
+  case "simple":return execSimple(node,ctx);
+  case "funcdef":shFuncs[node.name]=node.body;lastStatus=0;return{out:""};
+  case "subshell":case "brace":{
+   var r=prepRedirs(node.redirs||[],ctx);
+   if(r.error){lastStatus=1;return{out:r.error};}
+   var subCtx={stdin:r.stdin};
+   var saved2=node.kind==="subshell"?saveShellState():null;
+   var sres;
+   try{sres=execNode(node.body,subCtx);}
+   finally{if(saved2)restoreShellState(saved2);}
+   var applied=applyRedirs(r,{out:sres.out,status:lastStatus});
+   return{out:applied.out};}
+  case "if":{
+   var r2=prepRedirs(node.redirs||[],ctx);
+   if(r2.error){lastStatus=1;return{out:r2.error};}
+   var ictx={stdin:r2.stdin};
+   var cout=execNode(node.cond,ictx).out;
+   var branch=lastStatus===0?node.then:node.els;
+   var bout="";
+   if(branch)bout=execNode(branch,ictx).out;
+   else lastStatus=0;
+   var ap=applyRedirs(r2,{out:cout+bout,status:lastStatus});
+   return{out:ap.out};}
+  case "while":case "until":{
+   var r3=prepRedirs(node.redirs||[],ctx);
+   if(r3.error){lastStatus=1;return{out:r3.error};}
+   var wctx={stdin:r3.stdin},wout="",guard=0,ran=false;
+   loopDepth++;
+   try{
+    while(true){
+     if(++guard>10000){wout+=shErr("loop too long");lastStatus=1;break;}
+     var cres=execNode(node.cond,wctx);
+     wout+=cres.out;
+     var go2=node.kind==="while"?lastStatus===0:lastStatus!==0;
+     if(!go2)break;
+     ran=true;
+     try{wout+=execNode(node.body,wctx).out;}
+     catch(e){
+      if(e&&e.breakNow){if(e.breakNow>1){e.breakNow--;throw e;}break;}
+      if(e&&e.continueNow){if(e.continueNow>1){e.continueNow--;throw e;}continue;}
+      throw e;}
+    }
+   }finally{loopDepth--;}
+   if(!ran)lastStatus=0;
+   var ap2=applyRedirs(r3,{out:wout,status:lastStatus});
+   return{out:ap2.out};}
+  case "for":{
+   var r4=prepRedirs(node.redirs||[],ctx);
+   if(r4.error){lastStatus=1;return{out:r4.error};}
+   var values=[];
+   if(node.words)node.words.forEach(function(w){
+    values=values.concat(expandWordFields(w));});
+   else values=shPos.slice();
+   var fctx={stdin:r4.stdin},fout="";
+   loopDepth++;
+   try{
+    for(var vi=0;vi<values.length;vi++){
+     setVar(node.name,values[vi]);
+     try{fout+=execNode(node.body,fctx).out;}
+     catch(e){
+      if(e&&e.breakNow){if(e.breakNow>1){e.breakNow--;throw e;}break;}
+      if(e&&e.continueNow){if(e.continueNow>1){e.continueNow--;throw e;}continue;}
+      throw e;}
+    }
+   }finally{loopDepth--;}
+   if(!values.length)lastStatus=0;
+   var ap3=applyRedirs(r4,{out:fout,status:lastStatus});
+   return{out:ap3.out};}
+  case "case":{
+   var r5=prepRedirs(node.redirs||[],ctx);
+   if(r5.error){lastStatus=1;return{out:r5.error};}
+   var subject=expandWordNoSplit(node.subject),kout="",matched=false;
+   for(var ai=0;ai<node.arms.length;ai++){
+    var arm=node.arms[ai],hit=false;
+    for(var pj=0;pj<arm.pats.length;pj++){
+     var pat=arm.pats[pj].segs.map(function(seg){
+      return seg.q===1||seg.q===3?seg.s:expandPlain(seg.s);}).join("");
+     if(globMatch(pat,subject)){hit=true;break;}}
+    if(hit){matched=true;
+     kout=execNode(arm.body,{stdin:r5.stdin}).out;break;}
+   }
+   if(!matched)lastStatus=0;
+   var ap4=applyRedirs(r5,{out:kout,status:lastStatus});
+   return{out:ap4.out};}
+ }
+ return{out:""};
 }
 function exec(line){
- if(/(^|\s)(>>|>|<|\|)\s*$/.test(line)||/^\s*\|/.test(line)){lastStatus=1;return "syntax error\n";}
- // split on ; and & outside quotes
- var parts=[],cur="",q=null;
- for(var i=0;i<line.length;i++){var c=line[i];
-  if(q){cur+=c;if(c===q)q=null;}
-  else if(c==="\\"&&i+1<line.length)cur+=c+line[++i];
-  else if(c==="'"||c==='"'){q=c;cur+=c;}
-  else if(c===";"){parts.push({text:cur,bg:false});cur="";}
-  else if(c==="&"&&line[i+1]!=="&"){parts.push({text:cur,bg:true});cur="";}
-  else cur+=c;
+ try{
+  var tree=shParse(line);
+  return execNode(tree,{stdin:""}).out;
+ }catch(e){
+  if(e&&e.sentinel)return e.sentinel;
+  if(e&&e.syntax){lastStatus=1;return "syntax error\n";}
+  if(e&&e.shFatal){lastStatus=1;return e.shFatal;}
+  if(e&&e.exitNow){lastStatus=e.status;return e.out||"";}
+  if(e&&(e.breakNow||e.continueNow||e.returnNow)){
+   lastStatus=1;return shErr("bad break/return");}
+  throw e;
  }
- parts.push({text:cur,bg:false});
- var outAll="";
- for(var j=0;j<parts.length;j++){
-  var text=parts[j].text.trim();
-  if(!text)continue;
-  var assign=text.match(/^([A-Za-z_]\w*)=(\S*)$/);
-  if(assign){env[assign[1]]=expandVars(assign[2].replace(/^["']|["']$/g,""));lastStatus=0;continue;}
-  if(parts[j].bg)outAll+=(nextPid++)+"\n";
-  var res=execOne(text);
-  if(res.indexOf("__ED__")===0||res.indexOf("__SL__")===0||res.indexOf("__EXIT__")===0)return outAll+res;
-  outAll+=res;
- }
- return outAll;
 }
+
 // ed
 function startEd(file){
  var content="",exists=false;
@@ -1033,6 +2632,8 @@ function doLogout(){
  buf="";ed=null;history=[];hpos=0;lastStatus=0;umaskVal=0o022;
  cwd="/";oldcwd="/";curOwner="";
  env={HOME:"/",PATH:"/bin:/usr/bin",USER:"",LOGNAME:"",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
+ exported={HOME:1,PATH:1,USER:1,LOGNAME:1,SHELL:1,TERM:1,PWD:1};
+ shFuncs={};shPos=[];shName="sh";xtrace=false;errexit=false;readonlyVars={};trap0=null;
  phase="login";print("\n");setPrompt();focusTerm();
 }
 function submitLogin(){
