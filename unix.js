@@ -10,7 +10,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -43,6 +43,14 @@ var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0"
 var env={HOME:"/",PATH:"/bin:/usr/bin",USER:"root",LOGNAME:"root",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
 var ttyS={baud:9600,echo:true,raw:false}; // console state, stty and ioctl share it
 var tape={online:false,pos:0,files:[]}; // mt0: files separated by file marks, pos = next file
+var disks={rk0:{size:4872,dirty:false,formatted:true},
+ rk1:{size:4872,dirty:false,formatted:false,fs:null,mountPoint:null,saved:null}};
+function markDirty(path){
+ var abs=path?pathOf(path):cwd;
+ if(disks.rk1.mountPoint&&(abs===disks.rk1.mountPoint||
+   abs.indexOf(disks.rk1.mountPoint+"/")===0))disks.rk1.dirty=true;
+ else disks.rk0.dirty=true;
+}
 function ttyMode(a){
  if(a==="sane"){ttyS={baud:9600,echo:true,raw:false};return true;}
  if(a==="echo")ttyS.echo=true;
@@ -235,6 +243,9 @@ var MAN={
  dump:"DUMP(8)\n\ndump [level]f archive filesystem\ncopy a filesystem to tape. dump 0f /dev/mt0 /\nlevel 0 is a full dump. the tape must be online",
  restor:"RESTOR(8)\n\nrestor key archive\nkey is r restore, t list, x extract named files, f archive.\nrestor rf /dev/mt0 restores into the current directory",
  cc:"CC(1)\n\ncc [-c] [-S] [-E] [-O] [-o name] file.c ... [-lm]\nC compiler. cc hello.c makes a.out; ./a.out runs it.\n-c compile only (.o), -S assembly (.s), -E preprocess,\n-o output name, -lm math library (sqrt and friends).\nK&R and ANSI definitions, old style errors",
+ fsck:"FSCK(8)\n\nfsck [-yn] [device]\ncheck a file system, phase by phase. default /dev/rk0.\n-y assume yes, -n do not repair. a dirty file system\nis repaired and marked clean; sync also clears the dirt",
+ mkfs:"MKFS(8)\n\nmkfs device [blocks]\nmake a file system. mkfs /dev/rk1, or mkfs /dev/rk1 2000\nfor a smaller one. the root disk is mounted and mkfs\nrefuses it: that would destroy the system",
+ umount:"umount device|dir  unmount a file system",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function panicText(msg){
  dead=true;phase="panic";
@@ -918,7 +929,8 @@ function runOne(argv,stdin){
   bad=badOpt("alFe","sl [-alFe]");if(bad)return bad;
   if(rest().length)return usage("sl [-alFe]");
   return "__SL__"+flags();}
- case "sync":case "true":case "false":return "";
+ case "sync":disks.rk0.dirty=false;disks.rk1.dirty=false;return "";
+ case "true":case "false":return "";
  case "echo":{
   var nl="\n";if(args[0]==="-n"){nl="";args=args.slice(1);}
   var txt=args.join(" ").replace(/\\(n|t|c|r|\\)/g,function(m,c){
@@ -975,7 +987,13 @@ function runOne(argv,stdin){
   if(args.length>1)return usage("df [file]");
   if(args.length&&!nodeAt(args[0]))return err(args[0]+": no such file or directory");
   var used=Math.ceil(totalSize(root)/512);
-  return "/dev/rk0    "+Math.max(0,5120-used)+"\n";}
+  if(disks.rk1.mountPoint&&disks.rk1.fs)
+   used-=Math.ceil(totalSize(disks.rk1.fs)/512);
+  var dfout="/dev/rk0    "+Math.max(0,disks.rk0.size-used)+"\n";
+  if(disks.rk1.mountPoint&&disks.rk1.fs){
+   var u1=Math.ceil(totalSize(disks.rk1.fs)/512);
+   dfout+="/dev/rk1    "+Math.max(0,disks.rk1.size-u1)+"\n";}
+  return dfout;}
  case "lsblk":
   bad=badOpt("","lsblk");if(bad)return bad;
   if(args.length)return usage("lsblk");
@@ -1012,7 +1030,7 @@ function runOne(argv,stdin){
    if(pathOf(a)==="/dev/mt0"){var tr=tapeRead("cat",null);
     if(tr.error)r+=tr.error;else r+=tapeRaw(tr.file);return;}
    var n=nodeAt(a);if(!n)r+=err(a+": no such file or directory");else if(n.type==="d")r+=err(a+": is a directory");else r+=n.content;});return r;}
- case "touch":case "mkdir":case "rmdir":{
+ case "touch":case "mkdir":case "rmdir":{markDirty(cwd);
   bad=badOpt("",cmd+" file ...");if(bad)return bad;
   if(!args.length)return usage(cmd+" file ...");
   var r2="";
@@ -1021,7 +1039,7 @@ function runOne(argv,stdin){
    else if(cmd==="mkdir"){if(nodeAt(a)){r2+=err(a+": file exists");return;}var p2=parentOf(a);if(!p2||!p2.parent||p2.parent.type!=="d")r2+=err(a+": no such file or directory");else if(!canWriteDir(p2.parent))r2+=err(a+": permission denied");else{var nd=D({},0o777&~umaskVal);nd.mtime=Date.now();p2.parent.children[p2.name]=nd;p2.parent.mtime=Date.now();}}
    else{var n=nodeAt(a);if(!n)r2+=err(a+": no such file or directory");else if(n.type!=="d")r2+=err(a+": not a directory");else if(Object.keys(n.children).length)r2+=err(a+": directory not empty");else{var p3=parentOf(a);delete p3.parent.children[p3.name];}}
   });return r2;}
- case "rm":{
+ case "rm":{markDirty(cwd);
   bad=badOpt("rf","rm [-rf] file ...");if(bad)return bad;
   var fl2=flags(),tg=rest(),r5="";
   if(!tg.length)return usage("rm [-rf] file ...");
@@ -1044,7 +1062,7 @@ function runOne(argv,stdin){
    if(n.type==="d"&&fl2.indexOf("r")<0){r5+=err(a+": is a directory");return;}
    var p=parentOf(a);if(!canWriteDir(p.parent)){r5+=err(a+": permission denied");return;}delete p.parent.children[p.name];
   });return r5;}
- case "cp":case "mv":{
+ case "cp":case "mv":{markDirty(cwd);
   bad=badOpt(cmd==="cp"?"r":"f",cmd+" file1 file2");if(bad)return bad;
   var srcs=rest();
   if(srcs.length<2)return usage(cmd+" file1 file2");
@@ -1477,8 +1495,105 @@ function runOne(argv,stdin){
   if(dev.type!=="c")return err(args[0]+": not a block device");
   if(!dir)return err(args[1]+": no such file or directory");
   if(dir.type!=="d")return err(args[1]+": not a directory");
-  if(mounts.some(function(m){return m[1]===pathOf(args[1]);}))return err(args[1]+": already mounted");
+  if(mounts.some(function(m){return m[1]===pathOf(args[1]);})){lastStatus=1;return err(args[1]+": already mounted");}
+  if(mounts.some(function(m){return m[0]===pathOf(args[0]);})){lastStatus=1;return err(args[0]+": already mounted");}
+  if(pathOf(args[0])==="/dev/rk1"){
+   if(!disks.rk1.formatted){lastStatus=1;
+    return err("/dev/rk1: not a file system");}
+   disks.rk1.saved=dir.children;
+   dir.children=disks.rk1.fs.children;
+   disks.rk1.mountPoint=pathOf(args[1]);
+  }
+  lastStatus=0;
   mounts.push([pathOf(args[0]),pathOf(args[1])]);return "";}
+ case "umount":{
+  bad=badOpt("","umount device|dir");if(bad)return bad;
+  if(args.length!==1)return usage("umount device|dir");
+  if(env.USER!=="root"){lastStatus=1;return err("must be superuser");}
+  var target=pathOf(args[0]);
+  var mi=-1;
+  mounts.forEach(function(m,i){if(m[0]===target||m[1]===target)mi=i;});
+  if(mi<0){lastStatus=1;return err(args[0]+": not mounted");}
+  if(mounts[mi][1]==="/"){lastStatus=1;
+   return err("/dev/rk0: root file system, cannot unmount");}
+  if(mounts[mi][0]==="/dev/rk1"){
+   var mdir=nodeAt(mounts[mi][1]);
+   if(mdir&&disks.rk1.saved)mdir.children=disks.rk1.saved;
+   disks.rk1.saved=null;disks.rk1.mountPoint=null;
+   disks.rk1.dirty=false;
+  }
+  mounts.splice(mi,1);lastStatus=0;return "";}
+ case "mkfs":{
+  bad=badOpt("","mkfs device [blocks]");if(bad)return bad;
+  if(args.length<1||args.length>2)return usage("mkfs device [blocks]");
+  if(env.USER!=="root"){lastStatus=1;return err("must be superuser");}
+  var mdev=nodeAt(args[0]);
+  if(!mdev){lastStatus=1;return err(args[0]+": no such file or directory");}
+  var mname=pathOf(args[0]).split("/").pop();
+  if(mname!=="rk0"&&mname!=="rk1"){lastStatus=1;
+   return err(args[0]+": not a disk");}
+  if(mname==="rk0"){lastStatus=1;
+   return "mkfs: /dev/rk0 is mounted on /, refusing\n"+
+    "mkfs: that would destroy the root file system\n";}
+  if(disks.rk1.mountPoint){lastStatus=1;
+   return err("/dev/rk1 is mounted on "+disks.rk1.mountPoint+", refusing");}
+  var blocks=args.length>1?parseInt(args[1],10):4872;
+  if(!/^\d+$/.test(args[1]||"4872")||blocks<100||blocks>4872){
+   lastStatus=1;return err("bad size: "+args[1]+" (100 to 4872 blocks)");}
+  disks.rk1.size=blocks;disks.rk1.formatted=true;disks.rk1.dirty=false;
+  var lf=D({},0o755);lf.owner="root";
+  disks.rk1.fs=D({"lost+found":lf});
+  lastStatus=0;
+  return "isize = "+Math.max(16,Math.floor(blocks/16))+"\n"+
+   "m/n = 3 "+Math.max(50,Math.floor(blocks/10))+"\n";}
+ case "fsck":{
+  bad=badOpt("yn","fsck [-yn] [device]");if(bad)return bad;
+  var fargs=rest(),fflags=flags();
+  if(fargs.length>1)return usage("fsck [-yn] [device]");
+  var fdev=fargs[0]||"/dev/rk0";
+  var fnode=nodeAt(fdev);
+  if(!fnode){lastStatus=1;return err(fdev+": no such file or directory");}
+  var fname=pathOf(fdev).split("/").pop();
+  if(fname!=="rk0"&&fname!=="rk1"){lastStatus=1;
+   return err(fdev+": not a file system");}
+  var disk=disks[fname];
+  if(!disk.formatted){lastStatus=1;
+   return err(fdev+": not a file system");}
+  var froot=fname==="rk0"?root:disk.fs;
+  var files=0;
+  (function count(n){
+   if(n.type==="d"){files++;
+    Object.keys(n.children).forEach(function(k){
+     if(fname==="rk0"&&disks.rk1.mountPoint&&
+        n===nodeAt(disks.rk1.mountPoint))return;
+     count(n.children[k]);});}
+   else files++;
+  })(froot);
+  var fblocks=Math.ceil(totalSize(froot)/512);
+  if(fname==="rk0"&&disks.rk1.mountPoint&&disks.rk1.fs)
+   fblocks-=Math.ceil(totalSize(disks.rk1.fs)/512);
+  var fout="** "+pathOf(fdev)+"\n";
+  if(fname==="rk1"&&disks.rk1.mountPoint)
+   fout+="** /dev/rk1 is mounted on "+disks.rk1.mountPoint+"\n";
+  if(disk.dirty)fout+="** File system is dirty\n";
+  fout+="** Phase 1 - Check Blocks and Sizes\n"+
+   "** Phase 2 - Check Pathnames\n"+
+   "** Phase 3 - Check Connectivity\n"+
+   "** Phase 4 - Check Reference Counts\n"+
+   "** Phase 5 - Check Free List\n"+
+   files+" files, "+fblocks+" blocks, "+
+   Math.max(0,disk.size-fblocks)+" free\n";
+  if(disk.dirty){
+   if(fflags.indexOf("n")>=0){
+    fout+="** File system dirty, not repaired\n";lastStatus=1;
+    return fout;}
+   if(env.USER!=="root"){
+    fout+="fsck: must be superuser to repair\n";lastStatus=1;
+    return fout;}
+   disk.dirty=false;
+   fout+="** File system was modified\n";
+  }
+  lastStatus=0;return fout;}
  case "wall":{
   var wmsg=args.length?args.join(" ")+"\n":(stdin||"");
   if(!wmsg)return usage("wall");
@@ -4480,6 +4595,7 @@ function prepRedirs(redirs,ctx){
 }
 function writeFile(path,data,append){
  if(path==="/dev/null")return null;
+ if(path[0]==="/"||cwd)markDirty(path);
  if(pathOf(path)==="/dev/mt0"){
   var tbad=tapeCheck("sh");if(tbad)return tbad;
   tapeWrite({kind:"raw",data:data});return null;}
@@ -4513,7 +4629,7 @@ function applyRedirs(r,result){
  return{out:shown,status:result.status};
 }
 function looksLikeError(text){
- return /: not found|: permission denied|: cannot|: no such|: unknown|: is a directory|: not a directory|: bad |^usage:|^syntax error|^sh: |: file exists|: directory not empty|: not owner|: must be|: already mounted|: no mail|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|: operation not permitted|: no such process|: bad signal|, line \d+:|^ld: |Undefined:/.test(text);
+ return /: not found|: permission denied|: cannot|: no such|: unknown|: is a directory|: not a directory|: bad |^usage:|^syntax error|^sh: |: file exists|: directory not empty|: not owner|: must be|: already mounted|: no mail|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|: operation not permitted|: no such process|: bad signal|, line \d+:|^ld: |Undefined:|: not a file system|is mounted|refusing|not mounted|bad size|must be superuser/.test(text);
 }
 var SH_BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export",
  "readonly","shift","break","continue","return",":",".","eval","read",
@@ -4618,7 +4734,7 @@ function dispatch(argv,stdin,ctx){
    return{sentinel:out,status:0};
   var status;
   if(out==="__FAIL__"){out="";status=1;}
-  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc"].indexOf(base)>=0)status=lastStatus;
+  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc","fsck","mkfs","mount","umount"].indexOf(base)>=0)status=lastStatus;
   else status=statusOf(out,base);
   lastStatus=status;
   if(looksLikeError(out)&&status!==0)return{out:"",err:out,status:status};
