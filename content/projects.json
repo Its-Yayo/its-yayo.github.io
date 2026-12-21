@@ -1,30 +1,30 @@
 {
-  "intro": "Right now my priority is studying and sustained offline focus. These projects move when there is space.",
+  "intro": "Right now my priority is studying and sustained offline focus. I move my projects when I have space.",
   "groups": [
     {
       "title": "Projects",
       "items": [
         {
           "label": "Yayix",
-          "summary": "A toy terminal inspired by [UNIX V7](https://en.wikipedia.org/wiki/Version_7_Unix), running on a PDP-11/70 of 1979",
+          "summary": "It is my toy terminal. I made it inspired by [UNIX V7](https://en.wikipedia.org/wiki/Version_7_Unix), and it runs on a PDP-11/70 of 1979.",
           "clickHref": "/yayix/"
         },
         {
           "label": "Still",
-          "summary": "A journal with end-to-end encryption always on by default. It is on early alpha, not launched yet."
+          "summary": "It is my journal. It has end-to-end encryption always on by default. It is on early alpha, and I have not launched it yet."
         },
         {
           "label": "Ramskit",
-          "summary": "A small command-line tool to encrypt and decrypt, written in Python.",
+          "summary": "It is my small command-line tool. I wrote it in Python, and it encrypts and decrypts.",
           "sourceHref": "https://github.com/Its-Yayo/Ramskit"
         },
         {
           "label": "BioDatos",
-          "summary": "A private, local encyclopedia of emotions and Ives products, built for my mom. She holds the information; it is for a few people."
+          "summary": "It is private and local. I made it for my mom, and it is an encyclopedia of emotions and Ives products. She holds the information, and it is for a few people."
         },
         {
           "label": "Yayo's Mind",
-          "summary": "This site. Where I think in public, slowly, without social media.",
+          "summary": "It is this site. Here I think in public, slowly, without social media.",
           "href": "/"
         }
       ]
@@ -34,11 +34,11 @@
       "items": [
         {
           "label": "pity",
-          "summary": "Process introspection tool, yeahhh. A small C tool for Linux to inspect /proc/<pid>: RSS, VMS, heap, stack, visual debugging, snapshots."
+          "summary": "It is my idea, yeahhh. I want it to be a small C tool for Linux, and I want it to inspect /proc/<pid>: RSS, VMS, heap, stack, visual debugging, snapshots."
         },
         {
           "label": "Math exercises",
-          "summary": "A public repository of math exercises done by hand, for myself and for anyone they may help."
+          "summary": "It is my idea. I want a public repository of math exercises, and I do them by hand, for myself and for anyone they may help."
         }
       ]
     }

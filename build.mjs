@@ -262,7 +262,7 @@ function landingPage() {
     isHome: true,
     current: "/",
     description:
-      "Yayo's Mind — longer articles about Linux, programming, science and the life around them.",
+      "My longer articles about Linux, programming, science and the life around them.",
     body: `<div class="title-page">
 <p class="wave-equation">i&#8463; &middot; &part;/&part;t &Psi; = &#293; &middot; &Psi;</p>
 <h1 class="book-title">Yayo&rsquo;s Mind</h1>
@@ -336,7 +336,7 @@ ${paginationNav(page, all.length, `/blog/${category}/`)}
     title: `${label} Blog`,
     current: "/notes/",
     back: "/",
-    description: `The ${label.toLowerCase()} blog of Yayo's Mind.`,
+    description: `My ${label.toLowerCase()} blog.`,
     body,
   });
 }
@@ -466,11 +466,11 @@ ${paginationNav(page, notes.length, "/notes/")}`
     title: "Notes",
     current: "/notes/",
     back: "/",
-    description: "Notes: short thoughts from Yayo, as they arrive.",
+    description: "My notes. My short thoughts, as they arrive.",
     og: {
       type: "website",
       title: "Notes \u00b7 Yayo's Mind",
-      description: "Short thoughts from Yayo, as they arrive.",
+      description: "My short thoughts, as they arrive.",
       url: `${SITE_URL}/notes/`,
     },
     body: `<h1>Writings</h1>
@@ -517,7 +517,7 @@ function notesFeedXml(notes) {
 <channel>
   <title>Yayo's Mind — Notes</title>
   <link>${SITE_URL}/notes/</link>
-  <description>Short thoughts from Yayo, as they arrive.</description>
+  <description>My short thoughts, as they arrive.</description>
 ${items}
 </channel>
 </rss>
@@ -583,7 +583,7 @@ function aboutPage() {
     title: "About",
     current: "/about/",
     back: "/",
-    description: "About Yayo — Unix researcher, systems architect, mind researcher.",
+    description: "About me. I am Yayo, and this is my personal archive of my mind in public.",
     body: `<h1>About</h1>
 ${fleuron()}
 <div class="prose">
@@ -618,7 +618,7 @@ ${papers
     title: "Publications",
     current: "/publications/",
     back: "/",
-    description: "Publications: the papers from Yayo's master's and PhD, when they exist.",
+    description: "My publications. My papers, from my master's and my PhD, when they exist.",
     body: `<h1>Publications</h1>
 ${fleuron()}
 ${searchBar("publications", papers.map((p) => ({ q: `${p.title} ${p.year || ""} ${p.synopsis || ""}`, h: `<ul class="papers"><li class="paper"><p class="paper-title">${escapeHtml(p.title)}</p><p class="paper-meta">${escapeHtml(p.year || "")}</p><p>${escapeHtml(p.synopsis || "")}</p></li></ul>` })))}
@@ -634,7 +634,7 @@ function unixPage() {
     title: "Yayix",
     current: "/yayix/",
     back: "/",
-    description: "Yayix: a toy terminal inspired by the PDP-11/70 of 1979, inside Yayo's Mind. Nothing is real; reload to reboot.",
+    description: "Yayix is my toy terminal. I made it inspired by UNIX V7, and it runs on a PDP-11/70 of 1979. It is not real; reload it to reboot it.",
     body: `<link rel="stylesheet" href="/unix.css?v=11">
 <h1>Yayix</h1>
 ${fleuron()}
@@ -648,11 +648,11 @@ function donatePage() {
     title: "Donate",
     current: "/donate/",
     back: "/",
-    description: "Donate: support the work of Yayo's Mind.",
+    description: "If you want to help me, you can leave a donation here for my research.",
     body: `<h1>Donate</h1>
 ${fleuron()}
 <p class="coming-soon">Coming soon.</p>
-<p>If you like my work, this space is for kind donations for research purposes.</p>`,
+<p>If you want to help me, you can leave a donation here for my research.</p>`,
   });
 }
 
@@ -685,7 +685,7 @@ ${g.items
     title: "Contact",
     current: "/contact/",
     back: "/",
-    description: "Contact Yayo — email, Signal, IRC, XMPP and the rest.",
+    description: "How you can reach me: my email, my Signal, my IRC, my XMPP and the rest.",
     body: `<h1>Contact</h1>
 ${fleuron()}
 <p class="quiet">${escapeHtml(c.no_social)}</p>
@@ -737,7 +737,7 @@ ${g.items
     title: "Projects",
     current: "/projects/",
     back: "/",
-    description: "Projects: Yayix, Still, Ramskit, BioDatos, Yayo's Mind, and a few ideas.",
+    description: "My projects: Yayix, Still, Ramskit, BioDatos, Yayo's Mind, and a few ideas I have.",
     body: `<h1>Projects</h1>
 ${fleuron()}
 <p class="quiet">${escapeHtml(c.intro)}</p>
@@ -810,7 +810,7 @@ function feedXml(posts) {
 <channel>
   <title>Yayo's Mind</title>
   <link>${SITE_URL}/</link>
-  <description>Longer articles about Linux, programming, science and the life around them.</description>
+  <description>My longer articles about Linux, programming, science and the life around them.</description>
 ${items}
 </channel>
 </rss>
