@@ -10,7 +10,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -41,7 +41,8 @@ var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null
 var phase="boot", bootTimer=null;
 var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0","/"]];
 var env={HOME:"/",PATH:"/bin:/usr/bin",USER:"root",LOGNAME:"root",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
-var ttyS={baud:9600,echo:true,raw:false}, tapeOnline=false; // console state, stty and ioctl share it
+var ttyS={baud:9600,echo:true,raw:false}; // console state, stty and ioctl share it
+var tape={online:false,pos:0,files:[]}; // mt0: files separated by file marks, pos = next file
 function ttyMode(a){
  if(a==="sane"){ttyS={baud:9600,echo:true,raw:false};return true;}
  if(a==="echo")ttyS.echo=true;
@@ -211,7 +212,7 @@ var MAN={
  su:"su [-] [user]  become another user. - sets HOME and directory",
  expr:"EXPR(1)\n\nexpr arg ...\nevaluate: + - * / %, = != < <= > >=, length, substr, index, match",
  umask:"umask [mask]  shell builtin: print or set file creation mask (octal)",
- ioctl:"IOCTL(2)\n\nioctl device request [args]\ncontrol a device, simulated. tty: TIOCGETP, TIOCSETP [echo -echo\nraw -raw sane baud], TIOCGWINSZ, FIONREAD. disk: DKIOCINFO,\nDKIOCGSIZE. tape: MTIOCGET, MTIOCONL, MTIOCOFFL, MTIOCREW",
+ ioctl:"IOCTL(2)\n\nioctl device request [args]\ncontrol a device, simulated. tty: TIOCGETP, TIOCSETP [echo -echo\nraw -raw sane baud], TIOCGWINSZ, FIONREAD. disk: DKIOCINFO,\nDKIOCGSIZE. tape: MTIOCGET, MTIOCONL, MTIOCOFFL, MTIOCREW, MTIOCEOF",
  exit:"exit [n]  shell builtin: end the session, back to login",
  logout:"logout  shell builtin: end the session, back to login",
  sh:"SH(1)\n\nsh [-c command] [file [args]]\nBourne shell, 1979 style. variables, $1.. $# $? $$, export,\nif/for/while/until/case, functions, `command`, <<EOF here-documents,\n> >> < 2> redirections, pipes, && || ; &, subshells ( ), { },\nquoting, glob * ? [...]. no aliases, no history, no ~",
@@ -225,10 +226,122 @@ var MAN={
  break:"break [n]  shell builtin: leave a loop",
  continue:"continue [n]  shell builtin: next loop iteration",
  return:"return [n]  shell builtin: return from a function",
+ mt:"MT(1)\n\nmt [-f device] command [count]\ncontrol magnetic tape. commands: online, offline, rewind,\nfsf, bsf, eof, eom, erase, status. default device /dev/mt0.\nthe tape starts offline; online it first. position matters:\nreading or writing moves past a file mark, writing truncates\nthe rest of the tape",
+ tar:"TAR(1)\n\ntar key [files]\nkey is c, x, t or r, with v verbose and f archive.\ntar cf /dev/mt0 file ...   write\ntar tf /dev/mt0            list\ntar xf /dev/mt0 [name ...] extract\nno f: the tape /dev/mt0. directories are taken whole",
+ dump:"DUMP(8)\n\ndump [level]f archive filesystem\ncopy a filesystem to tape. dump 0f /dev/mt0 /\nlevel 0 is a full dump. the tape must be online",
+ restor:"RESTOR(8)\n\nrestor key archive\nkey is r restore, t list, x extract named files, f archive.\nrestor rf /dev/mt0 restores into the current directory",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function panicText(msg){
  dead=true;phase="panic";
  return "__PANIC__\npanic: "+msg+"\nsyncing disks... done\n\nhalted. reload to reboot.\n";
+}
+
+// magnetic tape, mt0. a file mark ends each file on the tape
+function tapeCheck(cmd){
+ if(!nodeAt("/dev/mt0")){lastStatus=1;return cmd+": /dev/mt0: no such file or directory\n";}
+ if(!tape.online){lastStatus=1;return cmd+": /dev/mt0: offline, no tape\n";}
+ return "";
+}
+function tapeWrite(file){ // writing cuts the tape here, the rest is gone
+ tape.files=tape.files.slice(0,tape.pos);
+ tape.files.push(file);tape.pos=tape.files.length;
+}
+function tapeRead(cmd,kind){
+ var bad=tapeCheck(cmd);if(bad)return{error:bad};
+ if(tape.pos>=tape.files.length){
+  lastStatus=1;return{error:cmd+": /dev/mt0: end of tape, read error\n"};}
+ var f=tape.files[tape.pos];
+ if(kind&&f.kind!==kind){lastStatus=1;
+  return{error:cmd+": /dev/mt0: not a "+kind+" archive, read error\n"};}
+ tape.pos++; // past the file mark
+ return{file:f};
+}
+function tapeRaw(f){
+ if(f.kind==="raw")return f.data;
+ return f.entries.map(function(e){
+  return e.name+"\n"+(e.type==="f"?e.content:"");}).join("");
+}
+function collectEntries(paths,cmd,relative){
+ var entries=[],err="";
+ function walk(path,name,node){
+  entries.push({name:name,type:node.type,mode:node.mode,
+   owner:node.owner||"root",mtime:node.mtime||epoch79,
+   content:node.type==="f"?node.content:""});
+  if(node.type==="d")Object.keys(node.children).sort().forEach(function(k){
+   walk(path==="/"?"/"+k:path+"/"+k,
+        name==="."?k:(name.replace(/\/$/,"")+"/"+k),node.children[k]);});
+ }
+ paths.forEach(function(a){
+  var n=nodeAt(a);
+  if(!n){err+=cmd+": "+a+": no such file or directory\n";return;}
+  var name=relative?".":(pathOf(a).replace(/^\//,"")||".");
+  if(n.type==="d"&&name!==".")name+="/";
+  walk(pathOf(a),name,n);
+ });
+ return{entries:entries,err:err};
+}
+function extractEntries(entries,filter){
+ var out="",count=0;
+ entries.forEach(function(e){
+  var clean=e.name.replace(/^\//,"").replace(/\/$/,"");
+  if(filter&&filter.length&&!filter.some(function(f){
+   var fc=f.replace(/^\//,"").replace(/\/$/,"");
+   return clean===fc||clean.indexOf(fc+"/")===0;}))return;
+  if(clean==="."||clean===""){count++;return;}
+  var segs=clean.split("/").filter(function(x){
+   return x&&x!=="."&&x!=="..";});
+  if(!segs.length)return;
+  var dir=cwd;
+  for(var i=0;i<segs.length-1;i++){
+   var dn=nodeAt(dir==="/"?"/"+segs[i]:dir+"/"+segs[i]);
+   if(!dn){var nd=D({},0o755);nd.owner=e.owner;
+    var pp=parentOf(dir==="/"?"/"+segs[i]:dir+"/"+segs[i]);
+    if(!pp||!pp.parent)return;pp.parent.children[pp.name]=nd;dn=nd;}
+   if(dn.type!=="d")return;
+   dir=dir==="/"?"/"+segs[i]:dir+"/"+segs[i];
+  }
+  var target=dir==="/"?"/"+segs[segs.length-1]:dir+"/"+segs[segs.length-1];
+  var par=parentOf(target);
+  if(!par||!par.parent||par.parent.type!=="d")return;
+  if(e.type==="d"){
+   if(!par.parent.children[par.name]){
+    var dd=D({},e.mode);dd.owner=e.owner;dd.mtime=e.mtime;
+    par.parent.children[par.name]=dd;}
+  }else{
+   var nf=F(e.content||"",e.mode);nf.owner=e.owner;nf.mtime=e.mtime;
+   par.parent.children[par.name]=nf;
+  }
+  count++;out+=e.name+"\n";
+ });
+ return{out:out,count:count};
+}
+function archiveWrite(dest,file,cmd){
+ if(pathOf(dest)==="/dev/mt0"){
+  var bad=tapeCheck(cmd);if(bad)return bad;
+  tapeWrite(file);return "";
+ }
+ var w=writeFile(dest,"yayix archive\n"+JSON.stringify(file)+"\n",false);
+ if(w){lastStatus=1;return typeof w==="string"?w:"";}
+ return "";
+}
+function archiveRead(src,cmd,kind){
+ if(pathOf(src)==="/dev/mt0")return tapeRead(cmd,kind);
+ var n=nodeAt(src);
+ if(!n){lastStatus=1;return{error:cmd+": "+src+": no such file or directory\n"};}
+ if(n.type!=="f"||n.content.indexOf("yayix archive\n")!==0){
+  lastStatus=1;return{error:cmd+": "+src+": not a "+kind+" archive, read error\n"};}
+ try{
+  var f=JSON.parse(n.content.slice(14));
+  if(kind&&f.kind!==kind){lastStatus=1;
+   return{error:cmd+": "+src+": not a "+kind+" archive, read error\n"};}
+  return{file:f};
+ }catch(e){lastStatus=1;
+  return{error:cmd+": "+src+": read error\n"};}
+}
+function longEntry(e){
+ var fake={type:e.type,mode:e.mode,owner:e.owner,mtime:e.mtime,
+  content:e.content||"",children:{}};
+ return longLine(e.name,fake)+"\n";
 }
 function linesOf(s){return s===""?[]:s.replace(/\n$/,"").split("\n");}
 function runOne(argv,stdin){
@@ -352,7 +465,10 @@ function runOne(argv,stdin){
  case "cat":{
   bad=badOpt("u","cat [-u] [file ...]");if(bad)return bad;
   var files=rest();if(!files.length)return stdin||"";
-  var r="";files.forEach(function(a){if(a==="-"){r+=stdin||"";return;}var n=nodeAt(a);if(!n)r+=err(a+": no such file or directory");else if(n.type==="d")r+=err(a+": is a directory");else r+=n.content;});return r;}
+  var r="";files.forEach(function(a){if(a==="-"){r+=stdin||"";return;}
+   if(pathOf(a)==="/dev/mt0"){var tr=tapeRead("cat",null);
+    if(tr.error)r+=tr.error;else r+=tapeRaw(tr.file);return;}
+   var n=nodeAt(a);if(!n)r+=err(a+": no such file or directory");else if(n.type==="d")r+=err(a+": is a directory");else r+=n.content;});return r;}
  case "touch":case "mkdir":case "rmdir":{
   bad=badOpt("",cmd+" file ...");if(bad)return bad;
   if(!args.length)return usage(cmd+" file ...");
@@ -395,6 +511,18 @@ function runOne(argv,stdin){
   if(cmd==="mv"&&srcs.slice(0,-1).some(function(s){return pathOf(s)==="/etc/passwd";}))
    return panicText("cannot open /etc/passwd");
   if(srcs.length>2&&!(dn&&dn.type==="d"))return err(dest+": not a directory");
+  if(pathOf(dest)==="/dev/mt0"){
+   var tbad=tapeCheck("cp");if(tbad)return tbad;
+   var csrc=nodeAt(srcs[0]);
+   if(!csrc)return err(srcs[0]+": no such file or directory");
+   if(csrc.type==="d")return err(srcs[0]+": is a directory");
+   tapeWrite({kind:"raw",data:csrc.type==="f"?csrc.content:""});
+   if(cmd==="mv"){var mq=parentOf(srcs[0]);if(mq&&mq.parent)delete mq.parent.children[mq.name];}
+   return "";}
+  if(pathOf(srcs[0])==="/dev/mt0"&&srcs.length===2){
+   var trd=tapeRead("cp",null);if(trd.error)return trd.error;
+   var cw=writeFile(dest,tapeRaw(trd.file),false);
+   return cw&&typeof cw==="string"?cw:"";}
   if(pathOf(dest)==="/dev/null"||pathOf(dest)==="/dev/tty"||pathOf(dest)==="/dev/tty0"){
    if(cmd==="mv")srcs.slice(0,-1).forEach(function(sp2){var q=parentOf(sp2);if(q&&q.parent)delete q.parent.children[q.name];});
    return "";}
@@ -622,10 +750,14 @@ function runOne(argv,stdin){
   if(req.indexOf("MTIOC")===0){
    if(!isTape)return err(req+": inappropriate ioctl for device");
    if(rargs.length)return einval();
-   if(req==="MTIOCGET")return "mt0: tape "+(tapeOnline?"online, at load point":"offline")+"\n";
-   if(req==="MTIOCONL"){tapeOnline=true;return "";}
-   if(req==="MTIOCOFFL"){tapeOnline=false;return "";}
-   if(req==="MTIOCREW")return tapeOnline?"":err("mt0: no tape");
+   if(req==="MTIOCGET")return "mt0: tape "+(tape.online?
+    "online, file "+tape.pos+" of "+tape.files.length:"offline")+"\n";
+   if(req==="MTIOCONL"){tape.online=true;return "";}
+   if(req==="MTIOCOFFL"){tape.online=false;tape.pos=0;return "";}
+   if(req==="MTIOCREW"){if(!tape.online)return err("mt0: no tape");
+    tape.pos=0;return "";}
+   if(req==="MTIOCEOF"){if(!tape.online)return err("mt0: no tape");
+    tapeWrite({kind:"raw",data:""});return "";}
    return einval();}
   return einval();}
  case "od":{
@@ -686,6 +818,8 @@ function runOne(argv,stdin){
   rest().forEach(function(a){
    if(pathOf(a)==="/dev/null")return;
    if(pathOf(a)==="/dev/tty"||pathOf(a)==="/dev/tty0")return;
+   if(pathOf(a)==="/dev/mt0"){var tb2=tapeCheck("tee");
+    if(tb2)terr+=tb2;else tapeWrite({kind:"raw",data:tdata});return;}
    var ex=nodeAt(a);
    if(ex&&ex.type==="d"){terr+=err(a+": is a directory");return;}
    var pp2=parentOf(a);
@@ -857,6 +991,143 @@ function runOne(argv,stdin){
   if(pos<toks.length)return err("syntax error");
   if(val===0||val==="0"||val==="")lastStatus=1;
   return String(val)+"\n";}
+
+ case "mt":{
+  var mi=0,mdev="/dev/mt0";
+  if(args[mi]==="-f"){if(mi+1>=args.length)return usage("mt [-f device] command [count]");
+   mdev=args[mi+1];mi+=2;}
+  else if(args[mi]&&args[mi].indexOf("-f")===0&&args[mi].length>2){
+   mdev=args[mi].slice(2);mi++;}
+  if(pathOf(mdev)!=="/dev/mt0"){
+   lastStatus=1;return err(mdev+": no such device");}
+  var mcmd=args[mi],mcount=args[mi+1]===undefined?1:+args[mi+1];
+  if(!mcmd||args.length>mi+2||isNaN(mcount)||mcount<0||
+     Math.floor(mcount)!==mcount)
+   return usage("mt [-f device] command [count]");
+  lastStatus=0;
+  if(mcmd==="status"){
+   if(!tape.online)return "mt0: offline, no tape\n";
+   return "mt0: online, file "+tape.pos+" of "+tape.files.length+
+    (tape.pos===0?", at load point":"")+
+    (tape.pos>=tape.files.length?", at end of tape":"")+"\n";}
+  if(mcmd==="online"||mcmd==="onl"){
+   if(!nodeAt("/dev/mt0")){lastStatus=1;
+    return err("/dev/mt0: no such file or directory");}
+   tape.online=true;return "mt0: online\n";}
+  var mbad=tapeCheck("mt");if(mbad)return mbad;
+  switch(mcmd){
+   case "rewind":case "rew":tape.pos=0;return "mt0: rewinding\n";
+   case "offline":case "offl":case "rewoffl":
+    tape.pos=0;tape.online=false;return "mt0: rewinding, offline\n";
+   case "erase":tape.files=[];tape.pos=0;return "mt0: erasing\n";
+   case "eof":case "weof":tapeWrite({kind:"raw",data:""});return "";
+   case "eom":tape.pos=tape.files.length;return "";
+   case "fsf":
+    if(tape.pos+mcount>tape.files.length){tape.pos=tape.files.length;
+     lastStatus=1;return err("/dev/mt0: end of tape, read error");}
+    tape.pos+=mcount;return "";
+   case "bsf":tape.pos=Math.max(0,tape.pos-mcount);return "";
+   default:lastStatus=1;return err(mcmd+": unknown command");
+  }}
+ case "tar":{
+  if(!args.length)return usage("tar key [files]");
+  var tkey=args[0].replace(/^-/,""),ti2=1,tdev="/dev/mt0",tverb=false,tmode="";
+  for(var tk=0;tk<tkey.length;tk++){
+   var tc=tkey[tk];
+   if("cxtr".indexOf(tc)>=0){if(tmode){lastStatus=1;
+     return err("only one of c, x, t, r");}
+    tmode=tc;}
+   else if(tc==="v")tverb=true;
+   else if(tc==="f"){if(ti2>=args.length)return usage("tar key [files]");
+    tdev=args[ti2++];}
+   else{lastStatus=1;return err(tc+": unknown key");}
+  }
+  if(!tmode)return usage("tar key [files]");
+  var tnames=args.slice(ti2);lastStatus=0;
+  if(tmode==="c"||tmode==="r"){
+   if(!tnames.length)return usage("tar cf archive file ...");
+   var got=collectEntries(tnames,"tar",false);
+   if(got.err)lastStatus=1;
+   if(!got.entries.length)return got.err;
+   if(tmode==="r"){
+    if(pathOf(tdev)==="/dev/mt0"){
+     var rbad=tapeCheck("tar");if(rbad)return rbad;
+     var last=tape.files[tape.files.length-1];
+     if(tape.pos!==tape.files.length||!last||last.kind!=="tar"){
+      lastStatus=1;
+      return err("/dev/mt0: cannot append, not at end of a tar file");}
+     last.entries=last.entries.concat(got.entries);
+    }else{
+     var old=archiveRead(tdev,"tar","tar");
+     if(old.error)return old.error;
+     old.file.entries=old.file.entries.concat(got.entries);
+     var aw=archiveWrite(tdev,old.file,"tar");if(aw)return aw;
+    }
+   }else{
+    var aw2=archiveWrite(tdev,{kind:"tar",entries:got.entries},"tar");
+    if(aw2)return aw2;
+   }
+   return got.err+(tverb?got.entries.map(function(e){
+    return e.name+"\n";}).join(""):"");
+  }
+  var rd=archiveRead(tdev,"tar","tar");
+  if(rd.error)return rd.error;
+  if(tmode==="t")
+   return rd.file.entries.map(function(e){
+    return tverb?longEntry(e):e.name+"\n";}).join("");
+  var ex=extractEntries(rd.file.entries,tnames);
+  if(tnames.length&&!ex.count){lastStatus=1;
+   return err(tnames[0]+": not in archive");}
+  return tverb?ex.out:"";}
+ case "dump":{
+  var di2=0,ddev="/dev/mt0",dlevel="0";
+  if(args[di2]&&/^-?[0-9]*f$/.test(args[di2])){
+   dlevel=args[di2].replace(/^-/,"").replace(/f$/,"")||"0";di2++;
+   if(di2>=args.length)return usage("dump [level]f archive filesystem");
+   ddev=args[di2++];}
+  else if(args[di2]&&/^-?[0-9]$/.test(args[di2])){
+   dlevel=args[di2].replace(/^-/,"");di2++;}
+  else if(args[di2]&&args[di2][0]==="-")return usage("dump [level]f archive filesystem");
+  var dpath=args[di2]||"/";
+  if(args.length>di2+1)return usage("dump [level]f archive filesystem");
+  var dnode=nodeAt(dpath);
+  if(!dnode){lastStatus=1;
+   return err(dpath+": no such file or directory");}
+  var dgot=collectEntries([dpath],"dump",true);
+  var blocks=Math.max(1,Math.ceil(dgot.entries.reduce(function(a,e){
+   return a+512+(e.content||"").length;},0)/1024));
+  var dw=archiveWrite(ddev,{kind:"dump",level:dlevel,root:pathOf(dpath),
+   entries:dgot.entries},"dump");
+  if(dw)return dw;
+  lastStatus=0;
+  return "DUMP: Date of this level "+dlevel+" dump: "+
+   new Date().toDateString()+"\n"+
+   "DUMP: Dumping "+pathOf(dpath)+" to "+ddev+"\n"+
+   "DUMP: mapping (Pass I) [regular files]\n"+
+   "DUMP: estimated "+blocks+" blocks\n"+
+   "DUMP: dumping (Pass III) [directories]\n"+
+   "DUMP: dumping (Pass IV) [regular files]\n"+
+   "DUMP: DUMP IS DONE\n";}
+ case "restor":{
+  if(!args.length)return usage("restor key archive");
+  var rkey=args[0].replace(/^-/,""),ri=1,rdev="/dev/mt0",rmode="";
+  for(var rk=0;rk<rkey.length;rk++){
+   var rc=rkey[rk];
+   if("rtx".indexOf(rc)>=0)rmode=rc;
+   else if(rc==="f"){if(ri>=args.length)return usage("restor key archive");
+    rdev=args[ri++];}
+   else{lastStatus=1;return err(rc+": unknown key");}
+  }
+  if(!rmode)return usage("restor key archive");
+  var rnames=args.slice(ri);lastStatus=0;
+  var rrd=archiveRead(rdev,"restor","dump");
+  if(rrd.error)return rrd.error;
+  if(rmode==="t")
+   return rrd.file.entries.map(function(e){return e.name+"\n";}).join("");
+  var rex=extractEntries(rrd.file.entries,rmode==="x"?rnames:null);
+  if(rmode==="x"&&rnames.length&&!rex.count){lastStatus=1;
+   return err(rnames[0]+": not in archive");}
+  return "restor: "+rex.count+" files restored from "+rdev+"\n";}
  case "awk":return runAwk(args,stdin);
  case "sed":return runSed(args,stdin);
  case "sh":{var shr=runShCommand(args,stdin);
@@ -896,7 +1167,7 @@ function statusOf(res,cmd){
  if(res==="__FAIL__")return 1;
  if(cmd==="false")return 1;
  if(cmd==="grep")return grepHit?0:1;
- if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|^usage:|^syntax error/.test(res))return 1;
+ if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|^usage:|^syntax error/.test(res))return 1;
  return 0;
 }
 // ---- awk, a small one ----
@@ -2071,15 +2342,19 @@ function prepRedirs(redirs,ctx){
    continue;}
   var target=expandWordNoSplit(rd.target);
   if(rd.op==="<"||rd.op==="<>"&&rd.fd===0){
+   if(pathOf(target)==="/dev/mt0"){
+    var tr2=tapeRead("sh",null);
+    if(tr2.error){r.error=tr2.error;return r;}
+    r.stdin=tapeRaw(tr2.file);continue;}
    var n=nodeAt(target);
    if(!n||n.type==="d"){r.error=target+": cannot open\n";return r;}
    r.stdin=n.type==="f"?n.content:"";
   }else if(rd.fd===2){
    r.errFile=target;r.errAppend=rd.op===">>";
-   if(!r.errAppend)writeFile(target,"",false);
+   if(!r.errAppend&&pathOf(target)!=="/dev/mt0")writeFile(target,"",false);
   }else{
    r.outFile=target;r.outAppend=rd.op===">>";
-   if(!r.outAppend){
+   if(!r.outAppend&&pathOf(target)!=="/dev/mt0"){
     var werr=writeFile(target,"",false);
     if(werr&&typeof werr==="string"){r.error=werr;return r;}
    }
@@ -2089,6 +2364,9 @@ function prepRedirs(redirs,ctx){
 }
 function writeFile(path,data,append){
  if(path==="/dev/null")return null;
+ if(pathOf(path)==="/dev/mt0"){
+  var tbad=tapeCheck("sh");if(tbad)return tbad;
+  tapeWrite({kind:"raw",data:data});return null;}
  if(path==="/dev/tty"||path==="/dev/tty0"||path==="/dev/console")
   return{tty:data};
  if(dead)return path+": cannot create\n";
@@ -2119,7 +2397,7 @@ function applyRedirs(r,result){
  return{out:shown,status:result.status};
 }
 function looksLikeError(text){
- return /: not found|: permission denied|: cannot|: no such|: unknown|: is a directory|: not a directory|: bad |^usage:|^syntax error|^sh: |: file exists|: directory not empty|: not owner|: must be|: already mounted|: no mail|: unknown user|: operation not permitted/.test(text);
+ return /: not found|: permission denied|: cannot|: no such|: unknown|: is a directory|: not a directory|: bad |^usage:|^syntax error|^sh: |: file exists|: directory not empty|: not owner|: must be|: already mounted|: no mail|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|: operation not permitted/.test(text);
 }
 var SH_BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export",
  "readonly","shift","break","continue","return",":",".","eval","read",
@@ -2205,7 +2483,7 @@ function dispatch(argv,stdin,ctx){
    return{sentinel:out,status:0};
   var status;
   if(out==="__FAIL__"){out="";status=1;}
-  else if(["diff","expr","awk","sed"].indexOf(base)>=0)status=lastStatus;
+  else if(["diff","expr","awk","sed","mt","tar","dump","restor"].indexOf(base)>=0)status=lastStatus;
   else status=statusOf(out,base);
   lastStatus=status;
   if(looksLikeError(out)&&status!==0)return{out:"",err:out,status:status};
@@ -2618,6 +2896,11 @@ function edCmd(line){
  if(cmd==="w"){
   var file=arg||ed.file;if(!file){fail("no file");return;}
   if(pathOf(file)==="/dev/null"){ed.dirty=false;print(String(ed.lines.join("\n").length));return;}
+  if(pathOf(file)==="/dev/mt0"){
+   var tcontent=ed.lines.join("\n")+(ed.lines.length?"\n":"");
+   var tw=writeFile(file,tcontent,false);
+   if(tw){fail("cannot create file");return;}
+   ed.dirty=false;print(String(tcontent.length));return;}
   var p=parentOf(file);if(!p||!p.parent||p.parent.type!=="d"||!canWriteDir(p.parent)){fail("cannot create file");return;}
   var content=ed.lines.join("\n")+(ed.lines.length?"\n":"");
   var wf=F(content);wf.mtime=Date.now();p.parent.children[p.name]=wf;
@@ -2722,6 +3005,14 @@ function submit(){
  contBuf="";
  line=full;
  if(line.trim()){history.push(line);hpos=history.length;}
+ var tapeWait=/^\s*mt\s+(-f\s+\S+\s+)?(rewind|rew|offline|offl|rewoffl|erase)\b/.test(line)&&
+  !/[;|&]/.test(line)?1400:
+  (/^\s*(tar|dump|restor)\b/.test(line)&&!/[;|&]/.test(line)?700:0);
+ if(tapeWait){phase="wait";setPrompt();
+  setTimeout(function(){phase="shell";finishSubmit(line);},tapeWait);return;}
+ finishSubmit(line);
+}
+function finishSubmit(line){
  var res;try{res=exec(line);}catch(e){res="sh: internal error\n";}
  if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
  var sli=res.indexOf("__SL__");
@@ -2789,5 +3080,5 @@ term.addEventListener("paste",function(e){
 term.addEventListener("click",focusTerm);
 boot();
 if(!coarse)focusTerm();
-window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;}};
+window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;},getTape:function(){return tape;}};
 })();
