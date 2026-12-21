@@ -66,7 +66,40 @@ function perm(n){var s=n.type==="d"?"d":(n.type==="c"?"c":"-"),m=n.mode;["r","w"
 function print(s){if(s===undefined||s==="")return;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();}
 function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
-function setPrompt(){lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"?"":phase==="login"?"login: "+buf+"\u2588":(ed||dead?"":promptStr())+buf+"\u2588";scroll();}
+var contBuf="";
+function setPrompt(){lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"?"":phase==="login"?"login: "+buf+"\u2588":(ed||dead?"":(contBuf?"> ":promptStr()))+buf+"\u2588";scroll();}
+function incompleteInput(text){
+ var stripped="",i=0,q=null;
+ while(i<text.length){
+  var c=text[i];
+  if(q){if(c===q)q=null;i++;continue;}
+  if(c==="'"||c==='"'||c==="`"){q=c;i++;continue;}
+  if(c==="\\"){stripped+="  ";i+=2;continue;}
+  stripped+=c;i++;}
+ if(q)return true;
+ var hd=stripped.match(/<<-?\s*'?([A-Za-z_]\w*)'?/g);
+ if(hd){
+  for(var h=0;h<hd.length;h++){
+   var delim=hd[h].replace(/<<-?\s*'?/,"").replace(/'$/,"");
+   var lines=text.split("\n");
+   var found=false;
+   for(var li=1;li<lines.length;li++)
+    if(lines[li].replace(/^\t+/,"")===delim){found=true;break;}
+   if(!found)return true;}
+ }
+ if(/(\|\||&&|\|)\s*$/.test(stripped))return true;
+ function count(word){
+  var m=stripped.match(new RegExp("(^|[\\s;|&()])"+word+"($|[\\s;|&()])","g"));
+  return m?m.length:0;}
+ if(count("if")>count("fi"))return true;
+ if(count("for")+count("while")+count("until")>count("done"))return true;
+ if(count("case")>count("esac"))return true;
+ var opens=(stripped.match(/\{/g)||[]).length,closes=(stripped.match(/\}/g)||[]).length;
+ if(opens>closes)return true;
+ var po=(stripped.match(/\(/g)||[]).length,pc=(stripped.match(/\)/g)||[]).length;
+ if(po>pc)return true;
+ return false;
+}
 function expandVars(t){
  return t.replace(/\$\{(\w+)\}|\$(\w+|\?|\$|0)/g,function(m,a,b){
   var k=a||b;
@@ -2681,10 +2714,14 @@ function boot(){
 }
 function submit(){
  var line=buf;buf="";setPrompt();
- print((ed?"":promptStr())+line);
+ print((ed?"":(contBuf?"> ":promptStr()))+line);
  if(ed){edCmd(line);setPrompt();return;}
+ if(!contBuf&&!line.trim()){setPrompt();return;}
+ var full=contBuf?contBuf+line:line;
+ if(incompleteInput(full)){contBuf=full+"\n";setPrompt();return;}
+ contBuf="";
+ line=full;
  if(line.trim()){history.push(line);hpos=history.length;}
- if(!line.trim()){setPrompt();return;}
  var res;try{res=exec(line);}catch(e){res="sh: internal error\n";}
  if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
  var sli=res.indexOf("__SL__");
@@ -2715,7 +2752,7 @@ term.addEventListener("keydown",function(e){
  if(e.isComposing||e.key==="Unidentified")return;
  if(e.ctrlKey||e.metaKey){
   var k=e.key.toLowerCase();
-  if(k==="c"){e.preventDefault();print((ed?"":promptStr())+buf+"^C");buf="";if(ed)ed.mode=null;setPrompt();}
+  if(k==="c"){e.preventDefault();print((ed?"":(contBuf?"> ":promptStr()))+buf+"^C");buf="";contBuf="";if(ed)ed.mode=null;setPrompt();}
   else if(k==="l"){e.preventDefault();clearScreen();setPrompt();}
   else if(k==="u"){e.preventDefault();buf="";setPrompt();}
   else if(k==="d"&&!ed&&!buf){e.preventDefault();print(promptStr()+"^D");doLogout();}
@@ -2752,5 +2789,5 @@ term.addEventListener("paste",function(e){
 term.addEventListener("click",focusTerm);
 boot();
 if(!coarse)focusTerm();
-window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();}};
+window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;}};
 })();
