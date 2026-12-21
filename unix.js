@@ -10,7 +10,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode||0o644,ow
 function D(children,mode){return{type:"d",children:children||{},mode:mode||0o755,owner:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","still","crypt"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -36,7 +36,7 @@ function freshFS(){return D({
  "README":F("This is a simulation. No command leaves your browser.\nTry: ls -l /  |  cat /etc/motd  |  ed notes\n"),
  notes:F("observacion\npresencia\nintencion\ncalma\n")
 });}
-var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null;
+var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null, stillS=null;
 (function(){var y=nodeAt("/usr/yayo");if(y){y.owner="yayo";y.children.notes.owner="yayo";}})();
 var phase="boot", bootTimer=null;
 var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0","/"]];
@@ -76,7 +76,9 @@ function print(s){if(s===undefined||s==="")return;var d=document.createElement("
 function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
 var contBuf="";
-function setPrompt(){lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"||phase==="run"?"":phase==="login"?"login: "+buf+"\u2588":(ed||dead?"":(contBuf?"> ":promptStr()))+buf+"\u2588";scroll();}
+function setPrompt(){
+ if(stillS){lineEl.textContent=stillS.step==="entry"?buf+"\u2588":stillS.label+" "+(ttyS.echo?buf:"")+"\u2588";scroll();return;}
+ lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"||phase==="run"?"":phase==="login"?"login: "+buf+"\u2588":(ed||dead?"":(contBuf?"> ":promptStr()))+buf+"\u2588";scroll();}
 function incompleteInput(text){
  var stripped="",i=0,q=null;
  while(i<text.length){
@@ -246,6 +248,8 @@ var MAN={
  fsck:"FSCK(8)\n\nfsck [-yn] [device]\ncheck a file system, phase by phase. default /dev/rk0.\n-y assume yes, -n do not repair. a dirty file system\nis repaired and marked clean; sync also clears the dirt",
  mkfs:"MKFS(8)\n\nmkfs device [blocks]\nmake a file system. mkfs /dev/rk1, or mkfs /dev/rk1 2000\nfor a smaller one. the root disk is mounted and mkfs\nrefuses it: that would destroy the system",
  umount:"umount device|dir  unmount a file system",
+ still:"STILL(1)\n\nstill [-r [date]] [-l]\na private diary. still writes today's entry: it asks for a\nkey (echo off), then reads lines until a line with . alone,\nor ^D. the entry is kept in $HOME/.still, mode 600,\nenciphered with a rotor machine, as crypt(1) does, under\nan eight character key. DES is in crypt(3), for passwords;\nit is not used here. cat of the file shows only cipher text.\n-r reads an entry back, today or the date given\n(1979-01-31). -l lists the dates kept, nothing more.\nwriting again the same day appends, if the key agrees.\nthere is no way back without the key. keep it in your head,\nnot on paper by the terminal",
+ crypt:"CRYPT(1)\n\ncrypt [-d] key\nencipher stdin to stdout with a rotor machine under an\neight character key; -d deciphers. a wrong key gives\nrubbish, quietly. this is the V7 way; DES lives in\ncrypt(3), for passwords",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function panicText(msg){
  dead=true;phase="panic";
@@ -855,6 +859,196 @@ function execAsyncTop(line,cb){
    lastStatus=1;cb(shErr("bad break/return"));return;}
   throw e;
  }
+}
+
+// still, a private diary, as if bell labs, 1979. enciphered
+// with a rotor machine, the way crypt(1) does it in V7: three
+// rotors, stepping as it goes, keyed by an eight character key.
+// DES exists, but in V7 it lives in crypt(3), for passwords;
+// file encryption with it was export restricted and did not
+// ship. so: rotors, humble, like the rest of yayix.
+function rotorState(key){
+ var st=[0,0,0],i;
+ for(i=0;i<8;i++){
+  var c=i<key.length?key.charCodeAt(i)&255:0;
+  st[i%3]=((st[i%3]*33)^c^(i*61))&255;
+ }
+ if(!st[0]&&!st[1]&&!st[2])st[0]=1;
+ return{rot:st,pos:0};
+}
+function rotorByte(st){
+ // rotors step like an odometer, fast one first
+ st.pos++;
+ st.rot[0]=(st.rot[0]+1)&255;
+ if(st.rot[0]===0){
+  st.rot[1]=(st.rot[1]+1)&255;
+  if(st.rot[1]===0)st.rot[2]=(st.rot[2]+1)&255;
+ }
+ var a=st.rot[0],b=st.rot[1],c=st.rot[2];
+ var x=(a^((b<<3)|(b>>>5))^((c<<5)|(c>>>3))^st.pos)&255;
+ x=((x*73)+41)&255;
+ x^=(x>>>4);
+ return x&255;
+}
+function utf8Bytes(str){
+ var out=[];
+ for(var i=0;i<str.length;i++){
+  var c=str.codePointAt(i); if(c>65535)i++;
+  if(c<128)out.push(c);
+  else if(c<2048)out.push(192|(c>>6),128|(c&63));
+  else if(c<65536)out.push(224|(c>>12),128|((c>>6)&63),128|(c&63));
+  else out.push(240|(c>>18),128|((c>>12)&63),128|((c>>6)&63),128|(c&63));
+ }
+ return out;
+}
+function utf8String(bytes){
+ var out="",i=0;
+ while(i<bytes.length){
+  var c=bytes[i];
+  if(c<128){out+=String.fromCharCode(c);i++;}
+  else if(c>=194&&c<224&&i+1<bytes.length){
+   out+=String.fromCodePoint(((c&31)<<6)|(bytes[i+1]&63));i+=2;}
+  else if(c>=224&&c<240&&i+2<bytes.length){
+   out+=String.fromCodePoint(((c&15)<<12)|((bytes[i+1]&63)<<6)|(bytes[i+2]&63));i+=3;}
+  else if(c>=240&&c<245&&i+3<bytes.length){
+   out+=String.fromCodePoint(((c&7)<<18)|((bytes[i+1]&63)<<12)|
+    ((bytes[i+2]&63)<<6)|(bytes[i+3]&63));i+=4;}
+  else{out+="\ufffd";i++;}
+ }
+ return out;
+}
+function rotorCryptText(text,key,dec){
+ var st=rotorState(key),bytes,i,out=[];
+ if(dec){
+  var clean=text.replace(/\s+/g,"");
+  bytes=[];
+  for(i=0;i<clean.length;i++)bytes.push((clean.charCodeAt(i)-256)&255);
+  if(!bytes.length)return null;
+  for(i=0;i<bytes.length;i++)out.push(bytes[i]^rotorByte(st));
+  var pad=out[out.length-1];
+  if(pad<1||pad>8||pad>out.length)return null;
+  for(i=out.length-pad;i<out.length;i++)if(out[i]!==pad)return null;
+  return utf8String(out.slice(0,out.length-pad));
+ }
+ bytes=utf8Bytes(text);
+ var p=8-(bytes.length%8);
+ for(i=0;i<p;i++)bytes.push(p);
+ for(i=0;i<bytes.length;i++)out.push(bytes[i]^rotorByte(st));
+ var s="";
+ for(i=0;i<out.length;i++){
+  s+=String.fromCharCode(256+out[i]);
+  if((i+1)%64===0&&i+1<out.length)s+="\n";
+ }
+ return s+"\n";
+}
+function stillToday(){
+ var d=new Date(),pad=function(x){return String(x).padStart(2,"0");};
+ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+}
+function stillDirPath(){
+ var home=env.HOME||"/";
+ return (home==="/"?"/.still":home+"/.still");
+}
+function stillEnsureDir(){
+ var home=nodeAt(env.HOME||"/");
+ if(!home||home.type!=="d")return null;
+ var dir=nodeAt(stillDirPath());
+ if(dir)return dir.type==="d"?dir:null;
+ dir=D({},0o700);dir.owner=env.USER;dir.mtime=Date.now();
+ home.children[".still"]=dir;markDirty(stillDirPath());
+ return dir;
+}
+function stillEntryNode(date){
+ var dir=nodeAt(stillDirPath());
+ if(!dir||dir.type!=="d")return null;
+ var n=dir.children[date];
+ return n&&n.type==="f"?n:null;
+}
+function stillDecrypt(date,key){
+ var n=stillEntryNode(date);
+ if(!n)return{error:"still: no entry for "+date+"\n"};
+ if(n.owner!==env.USER&&env.USER!=="root")
+  return{error:"still: permission denied\n"};
+ var plain=rotorCryptText(n.content,key,true);
+ var head="still\n"+date+"\n";
+ if(plain===null||plain.indexOf(head)!==0)
+  return{error:"still: bad key\n"};
+ return{text:plain.slice(head.length)};
+}
+function stillSave(date,key,entry){
+ if(!key)return{error:"still: key required\n"};
+ if(!entry.trim())return{error:"still: nothing saved\n"};
+ var dir=stillEnsureDir();
+ if(!dir)return{error:"still: no home directory\n"};
+ var prior="";
+ if(stillEntryNode(date)){
+  var old=stillDecrypt(date,key);
+  if(old.error)return old;
+  prior=old.text.replace(/\n$/,"")+"\n";
+ }
+ var cipher=rotorCryptText("still\n"+date+"\n"+prior+entry.replace(/\n$/,"")+"\n",key,false);
+ var f=F(cipher,0o600);f.owner=env.USER;f.mtime=Date.now();
+ dir.children[date]=f;markDirty(stillDirPath()+"/"+date);
+ return{out:"still: saved\n"};
+}
+function stillList(){
+ var dir=nodeAt(stillDirPath());
+ if(!dir||dir.type!=="d")return "still: no entries\n";
+ var dates=Object.keys(dir.children).filter(function(d){
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)&&dir.children[d].type==="f";
+ }).sort();
+ return dates.length?dates.join("\n")+"\n":"still: no entries\n";
+}
+function endStill(msg){
+ if(stillS)ttyS.echo=stillS.savedEcho;
+ stillS=null;buf="";
+ if(msg)print(msg);
+ setPrompt();
+}
+function startStill(spec){
+ var mode=spec[0],date=spec.slice(2)||stillToday();
+ stillS={mode:mode,date:date,step:"key",label:"Key:",key:"",
+  lines:[],savedEcho:ttyS.echo};
+ ttyS.echo=false; // as stty -echo, while the key is typed
+ setPrompt();
+}
+function stillFinishEntry(){
+ var entry=stillS.lines.join("\n");
+ var r=stillSave(stillS.date,stillS.key,entry);
+ endStill(r.error||r.out);
+}
+function stillLine(line){
+ if(stillS.step==="key"||stillS.step==="again"){
+  var key=line;
+  if(!key){print("still: key required");setPrompt();return;}
+  if(key.length>8){print("still: key truncated to 8 characters");
+   key=key.slice(0,8);}
+  if(stillS.step==="key"){
+   stillS.key=key;
+   if(stillS.mode==="r"){
+    var r=stillDecrypt(stillS.date,key);
+    if(r.error){endStill(r.error);return;}
+    endStill(stillS.date+"\n"+r.text);
+    return;
+   }
+   stillS.step="again";stillS.label="Again:";setPrompt();return;
+  }
+  if(key!==stillS.key){
+   print("still: keys do not match");
+   stillS.step="key";stillS.label="Key:";stillS.key="";
+   setPrompt();return;
+  }
+  if(stillEntryNode(stillS.date)){
+   var old=stillDecrypt(stillS.date,stillS.key);
+   if(old.error){endStill(old.error);return;}
+   print("still: appending to today's entry");
+  }
+  stillS.step="entry";ttyS.echo=stillS.savedEcho;
+  print(stillS.date+"  (end with . alone, or ^D)");
+  setPrompt();return;
+ }
+ if(line==="."){stillFinishEntry();return;}
+ stillS.lines.push(line);
 }
 
 function runOne(argv,stdin){
@@ -1828,6 +2022,59 @@ function runOne(argv,stdin){
   if(shr.sentinel)return shr.sentinel;
   return (shr.out||"")+(shr.err||"");}
  case "cc":return runCc(args,stdin);
+ case "still":{
+  bad=badOpt("rl","still [-r [date]] [-l]");if(bad){lastStatus=1;return bad;}
+  var sf=flags(),srest=rest();
+  if(sf.indexOf("l")>=0&&sf.indexOf("r")>=0){
+   lastStatus=1;return usage("still [-r [date]] [-l]");}
+  if(sf.indexOf("l")>=0){
+   if(srest.length){lastStatus=1;return usage("still -l");}
+   lastStatus=0;return stillList();}
+  var sdate=stillToday();
+  if(sf.indexOf("r")>=0){
+   if(srest.length>1){lastStatus=1;return usage("still -r [date]");}
+   if(srest.length){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(srest[0])||
+       isNaN(Date.parse(srest[0]))){
+     lastStatus=1;return err(srest[0]+": bad date");}
+    sdate=srest[0];
+   }
+   if(!stillEntryNode(sdate)){
+    lastStatus=1;return err("no entry for "+sdate);}
+   if(stdin){
+    var rr=stillDecrypt(sdate,stdin.split("\n")[0].slice(0,8));
+    if(rr.error){lastStatus=1;return rr.error;}
+    lastStatus=0;return sdate+"\n"+rr.text;
+   }
+   lastStatus=0;return "__STILL__r:"+sdate;
+  }
+  if(srest.length){lastStatus=1;return usage("still");}
+  if(stdin){
+   var slines=stdin.split("\n"),skey=(slines.shift()||"").slice(0,8);
+   if(slines.length&&slines[slines.length-1]===".")slines.pop();
+   var sr=stillSave(sdate,skey,slines.join("\n"));
+   if(sr.error){lastStatus=1;return sr.error;}
+   lastStatus=0;return sr.out;
+  }
+  lastStatus=0;return "__STILL__w:"+sdate;}
+ case "crypt":{
+  bad=badOpt("d","crypt [-d] key");if(bad){lastStatus=1;return bad;}
+  var crest=rest();
+  if(crest.length!==1){lastStatus=1;return usage("crypt [-d] key");}
+  var ckey=crest[0].slice(0,8);
+  if(flags().indexOf("d")>=0){
+   var cplain=rotorCryptText(stdin||"",ckey,true);
+   lastStatus=0;
+   if(cplain===null){
+    // a wrong key gives rubbish, quietly, as it should
+    var st=rotorState(ckey),cb=[],co=[],clean=(stdin||"").replace(/\s+/g,"");
+    for(var ci=0;ci<clean.length;ci++)cb.push((clean.charCodeAt(ci)-256)&255);
+    for(var cj=0;cj<cb.length;cj++)co.push(cb[cj]^rotorByte(st));
+    return utf8String(co);
+   }
+   return cplain;
+  }
+  lastStatus=0;return rotorCryptText(stdin||"",ckey,false);}
  case "ed":
   bad=badOpt("","ed [file]");if(bad)return bad;
   if(args.length>1)return usage("ed [file]");
@@ -1862,7 +2109,7 @@ function statusOf(res,cmd){
  if(res==="__FAIL__")return 1;
  if(cmd==="false")return 1;
  if(cmd==="grep")return grepHit?0:1;
- if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|unknown command|unknown key|no such process|bad signal|cannot trap|^usage:|^syntax error/.test(res))return 1;
+ if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|bad key|no entry|no entries|nothing saved|key required|bad date|unknown command|unknown key|no such process|bad signal|cannot trap|^usage:|^syntax error/.test(res))return 1;
  return 0;
 }
 // ---- cc, a small C compiler, 1979 style. it does not make real
@@ -4730,11 +4977,12 @@ function dispatch(argv,stdin,ctx){
   var prevStatus=lastStatus;
   var out=runOne(argv,stdin);
   if(out.indexOf("__ED__")===0||out.indexOf("__SL__")===0||
+     out.indexOf("__STILL__")===0||
      out.indexOf("__EXIT__")===0||out.indexOf("__PANIC__")===0)
    return{sentinel:out,status:0};
   var status;
   if(out==="__FAIL__"){out="";status=1;}
-  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc","fsck","mkfs","mount","umount"].indexOf(base)>=0)status=lastStatus;
+  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc","fsck","mkfs","mount","umount","still","crypt"].indexOf(base)>=0)status=lastStatus;
   else status=statusOf(out,base);
   lastStatus=status;
   if(looksLikeError(out)&&status!==0)return{out:"",err:out,status:status};
@@ -5132,6 +5380,7 @@ function edCmd(line){
  if(line[0]==="!"){
   var res=exec(line.slice(1));
   if(res.indexOf("__SL__")>=0)res="sl: not in ed\n";
+  if(res.indexOf("__STILL__")>=0)res="still: not in ed\n";
   if(res.indexOf("__EXIT__")>=0)res="exit: not in ed\n";
   var pani2=res.indexOf("__PANIC__");
   if(pani2>=0)res=res.slice(pani2+9);
@@ -5257,7 +5506,7 @@ function startSl(f){
 
 function doLogout(){
  // session ends, the fake disk stays
- buf="";ed=null;history=[];hpos=0;lastStatus=0;umaskVal=0o022;
+ buf="";ed=null;if(stillS){ttyS.echo=stillS.savedEcho;stillS=null;}history=[];hpos=0;lastStatus=0;umaskVal=0o022;
  cwd="/";oldcwd="/";curOwner="";
  env={HOME:"/",PATH:"/bin:/usr/bin",USER:"",LOGNAME:"",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
  exported={HOME:1,PATH:1,USER:1,LOGNAME:1,SHELL:1,TERM:1,PWD:1};
@@ -5287,6 +5536,10 @@ function boot(){
 }
 function submit(){
  var line=buf;buf="";setPrompt();
+ if(stillS){
+  print(stillS.step==="entry"?line:stillS.label);
+  stillLine(line);setPrompt();return;
+ }
  print((ed?"":(contBuf?"> ":promptStr()))+line);
  if(ed){edCmd(line);setPrompt();return;}
  if(!contBuf&&!line.trim()){setPrompt();return;}
@@ -5306,6 +5559,7 @@ function finishSubmit(line){
  try{
   execAsyncTop(line,function(res){
    if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
+   if(res.indexOf("__STILL__")===0){startStill(res.slice(9));return;}
    var sli=res.indexOf("__SL__");
    if(sli>=0){if(sli>0)print(res.slice(0,sli));startSl(res.slice(sli+6));return;}
    var pani=res.indexOf("__PANIC__");
@@ -5347,6 +5601,19 @@ term.addEventListener("keydown",function(e){
  if(e.isComposing||e.key==="Unidentified")return;
  if(e.ctrlKey||e.metaKey){
   var k=e.key.toLowerCase();
+  if(stillS){
+   e.preventDefault();
+   if(k==="c"){print("^C");endStill("still: aborted");}
+   else if(k==="d"){
+    if(stillS.step==="entry"){
+     if(buf){print(buf);stillS.lines.push(buf);buf="";}
+     print("^D");stillFinishEntry();
+    }else{print("^D");endStill("still: aborted");}
+   }
+   else if(k==="u"){buf="";setPrompt();}
+   else if(k==="l"){clearScreen();setPrompt();}
+   return;
+  }
   if(k==="c"){e.preventDefault();print((ed?"":(contBuf?"> ":promptStr()))+buf+"^C");buf="";contBuf="";if(ed)ed.mode=null;
    else if(traps[2]){var tc=runTrapCmd(2);if(tc.out)print(tc.out);}
    setPrompt();}
@@ -5390,7 +5657,7 @@ term.addEventListener("paste",function(e){
 term.addEventListener("click",focusTerm);
 boot();
 if(!coarse)focusTerm();
-window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;},getTape:function(){return tape;},
+window.__unixTest={exec:exec,nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},getStill:function(){return stillS;},startStill:startStill,stillLine:stillLine,submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;},getTape:function(){return tape;},
  getProcs:function(){return procs.map(function(p){return{pid:p.pid,ppid:p.ppid,
   user:p.user,cmd:p.cmd,state:p.state,jobNo:p.jobNo,nice:p.nice,
   nohup:p.nohup,status:p.status,sig:p.sig,bg:p.bg};});},
