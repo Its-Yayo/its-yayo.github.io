@@ -40,7 +40,7 @@ function columnize(items,cols){
    return j===arr.length-1?x:x.padEnd(w);}).join("")+"\n";}
  return out;
 }
-var nextIno=2,epoch79=Date.UTC(1979,0,1,0,0,0),curOwner="root";
+var nextIno=2,epoch79=new Date(1979,0,1).getTime(),curOwner="root";
 function F(content,mode){return{type:"f",content:content||"",mode:mode===undefined?0o644:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function D(children,mode){return{type:"d",children:children||{},mode:mode===undefined?0o755:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}

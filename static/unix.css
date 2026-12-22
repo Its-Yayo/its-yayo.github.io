@@ -1,6 +1,6 @@
 /* unix terminal */
-.unix-term{position:relative;height:min(34rem,calc(100dvh - 17.5rem));min-height:22rem;overflow-y:auto;overflow-x:hidden;background:var(--bg-deep);border:1px solid var(--links-soft);border-radius:16px;box-shadow:inset 0 1px 4px rgba(0,0,0,.18),0 1px 0 var(--border-soft);padding:14px 1.2rem 1.1rem;font-family:var(--mono);font-weight:700;font-size:1.02rem;--lh:26px;line-height:var(--lh);color:var(--text);cursor:text;white-space:normal;word-break:break-word}
-.unix-out div{white-space:pre-wrap;word-break:break-word;line-height:var(--lh);min-height:var(--lh)}
+.unix-term{text-align:left;position:relative;height:min(34rem,calc(100dvh - 17.5rem));min-height:22rem;overflow-y:auto;overflow-x:hidden;background:var(--bg-deep);border:1px solid var(--links-soft);border-radius:16px;box-shadow:inset 0 1px 4px rgba(0,0,0,.18),0 1px 0 var(--border-soft);padding:14px 1.2rem 1.1rem;font-family:var(--mono);font-weight:700;font-size:1.02rem;--lh:26px;line-height:var(--lh);color:var(--text);cursor:text;white-space:normal;word-break:break-word}
+.unix-out div{text-align:left;white-space:pre-wrap;word-break:break-word;line-height:var(--lh);min-height:var(--lh)}
 .unix-inputline{display:block;white-space:pre-wrap;word-break:break-all;line-height:var(--lh);min-height:var(--lh);margin:0;padding:0;outline:none;caret-color:transparent}
 @keyframes unix-blink{50%{opacity:0}}
 .unix-term:focus{outline:none}
