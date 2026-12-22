@@ -5,12 +5,47 @@ var term=document.getElementById("unix-term"); if(!term) return;
 var out=document.getElementById("unix-out");
 var buf="";
 var lineEl=document.getElementById("unix-line");
+// how many characters fit on one line of this terminal, here and now
+function termCols(){
+ var fs=16,pad=38;
+ try{var cs=getComputedStyle(term);fs=parseFloat(cs.fontSize)||16;
+  pad=(parseFloat(cs.paddingLeft)||19)*2;}catch(e){}
+ var w=term.clientWidth||640;
+ return Math.max(30,Math.min(80,Math.floor((w-pad)/(fs*0.6))));
+}
+// word wrap, the way nroff filled a page: no line past the right edge
+function wrapText(txt,cols){
+ cols=cols||termCols();
+ return txt.split("\n").map(function(line){
+  if(line.length<=cols)return line;
+  var indent=(line.match(/^ */)||[""])[0],words=line.trim().split(/ +/),out=[],cur=indent;
+  words.forEach(function(w){
+   while(w.length>cols-indent.length){ // one word longer than the line
+    if(cur.trim()){out.push(cur);cur=indent;}
+    out.push(indent+w.slice(0,cols-indent.length));w=w.slice(cols-indent.length);}
+   if(cur.trim()&&cur.length+1+w.length>cols){out.push(cur);cur=indent+w;}
+   else cur=cur.trim()?cur+" "+w:indent+w;});
+  if(cur.trim()||!out.length)out.push(cur);
+  return out.join("\n");
+ }).join("\n");
+}
+// names in columns, like ls on a tty: fill the width, never past it
+function columnize(items,cols){
+ cols=cols||termCols();
+ if(!items.length)return "";
+ var w=Math.max.apply(null,items.map(function(x){return x.length;}))+2;
+ var n=Math.max(1,Math.floor(cols/w)),out="";
+ for(var i=0;i<items.length;i+=n){
+  out+=items.slice(i,i+n).map(function(x,j,arr){
+   return j===arr.length-1?x:x.padEnd(w);}).join("")+"\n";}
+ return out;
+}
 var nextIno=2,epoch79=Date.UTC(1979,0,1,0,0,0),curOwner="root";
 function F(content,mode){return{type:"f",content:content||"",mode:mode===undefined?0o644:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function D(children,mode){return{type:"d",children:children||{},mode:mode===undefined?0o755:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","lsblk","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -254,7 +289,6 @@ var MAN={
  clear:"clear  clear screen",
  man:"man [command]  manual",
  touch:"touch file ...  create empty file, update time",
- lsblk:"lsblk  list block devices (simulated)",
  tty:"tty  print terminal name",
  who:"who  who is logged in",
  env:"env  print environment",
@@ -1212,11 +1246,11 @@ function runOne(argv,stdin){
   if(args.length>1)return usage("exit [n]");
   if(args.length&&!/^-?\d+$/.test(args[0]))return "sh: exit: "+args[0]+": bad number\n";
   return "__EXIT__";}
- case "help":if(args.length)return usage("help");return CMDS.filter(function(c){return BUILTINS.indexOf(c)>=0||nodeAt("/bin/"+c);}).join("  ")+"\n";
+ case "help":if(args.length)return usage("help");return columnize(CMDS.filter(function(c){return BUILTINS.indexOf(c)>=0||nodeAt("/bin/"+c);}));
  case "man":
   if(args.length>1)return usage("man [command]");
-  if(!args.length)return "man: what manual page do you want?\n"+Object.keys(MAN).join(" ")+"\n";
-  return MAN[args[0]]?MAN[args[0]]+"\n":("No manual entry for "+args[0])+"\n";
+  if(!args.length)return wrapText("man: what manual page do you want?")+"\n"+columnize(Object.keys(MAN));
+  return MAN[args[0]]?wrapText(MAN[args[0]])+"\n":("No manual entry for "+args[0])+"\n";
  case "pwd":if(args.length)return usage("pwd");return cwd+"\n";
  case "whoami":if(args.length)return usage("whoami");return env.USER+"\n";
  case "uname":{
@@ -1272,19 +1306,31 @@ function runOne(argv,stdin){
   });
   function statOf(r){return r.state+(r===fgProc?"+":"");}
   function cmdOf(r){return r.state==="Z"?r.cmd+" <defunct>":r.cmd;}
-  var out="";
-  if(pf.indexOf("u")>=0){
-   out+="USER       PID %CPU %MEM   SZ  RSS TT STAT TIME COMMAND\n";
+  var out="",narrow=termCols()<48;
+  if(pf.indexOf("u")>=0&&narrow){
+   out+="USER   PID TT STAT TIME COMMAND\n";
    rows.forEach(function(r){
-    out+=String(r.user).padEnd(9)+" "+String(r.pid).padStart(5)+
-     "  0.0  0.1  128   64 "+String(r.tty).padEnd(2)+" "+
+    out+=String(r.user).padEnd(6)+" "+String(r.pid).padStart(4)+" "+
+     String(r.tty).padEnd(2)+" "+statOf(r).padEnd(4)+" 0:00 "+cmdOf(r)+"\n";});
+  }else if(pf.indexOf("u")>=0){
+   out+="USER     PID %CPU  SZ TT STAT TIME COMMAND\n";
+   rows.forEach(function(r){
+    out+=String(r.user).padEnd(6)+" "+String(r.pid).padStart(4)+
+     "  0.0  128 "+String(r.tty).padEnd(2)+" "+
      statOf(r).padEnd(4)+" 0:00 "+cmdOf(r)+"\n";});
+  }else if(pf.indexOf("l")>=0&&narrow){
+   out+="S  UID  PID PPID NI TT TIME CMD\n";
+   rows.forEach(function(r){
+    out+=statOf(r).padEnd(2)+" "+String(r.uid).padStart(4)+" "+
+     String(r.pid).padStart(4)+" "+String(r.ppid).padStart(4)+" "+
+     String(r.nice||0).padStart(2)+" "+String(r.tty).padEnd(2)+
+     " 0:00 "+cmdOf(r)+"\n";});
   }else if(pf.indexOf("l")>=0){
-   out+="S   UID   PID  PPID PRI  NI TTY  TIME CMD\n";
+   out+="S   UID   PID  PPID PRI NI TTY  TIME CMD\n";
    rows.forEach(function(r){
     out+=statOf(r).padEnd(2)+" "+String(r.uid).padStart(5)+" "+
      String(r.pid).padStart(5)+" "+String(r.ppid).padStart(5)+" "+
-     String(20+(r.nice||0)).padStart(3)+" "+String(r.nice||0).padStart(3)+
+     String(20+(r.nice||0)).padStart(3)+" "+String(r.nice||0).padStart(2)+
      " "+String(r.tty).padEnd(3)+"  0:00 "+cmdOf(r)+"\n";});
   }else{
    out+="  PID TTY TIME CMD\n";
@@ -1300,15 +1346,11 @@ function runOne(argv,stdin){
   var used=Math.ceil(totalSize(root)/512);
   if(disks.rk1.mountPoint&&disks.rk1.fs)
    used-=Math.ceil(totalSize(disks.rk1.fs)/512);
-  var dfout="/dev/rk0    "+Math.max(0,disks.rk0.size-used)+"\n";
+  var dfout="/dev/rk0  "+Math.max(0,disks.rk0.size-used)+"\n";
   if(disks.rk1.mountPoint&&disks.rk1.fs){
    var u1=Math.ceil(totalSize(disks.rk1.fs)/512);
-   dfout+="/dev/rk1    "+Math.max(0,disks.rk1.size-u1)+"\n";}
+   dfout+="/dev/rk1  "+Math.max(0,disks.rk1.size-u1)+"\n";}
   return dfout;}
- case "lsblk":
-  bad=badOpt("","lsblk");if(bad)return bad;
-  if(args.length)return usage("lsblk");
-  return "NAME MAJ:MIN RM  SIZE RO TYPE MOUNTPOINT\nrk0    0:0    0  2.5M  0 disk /\nrk1    0:1    0  2.5M  0 disk\nmt0    3:0    1    0B  0 tape\n";
  case "cd":{
   if(args.length>1)return usage("cd [dir]");
   var t=args[0]||env.HOME||"/";
@@ -1339,7 +1381,7 @@ function runOne(argv,stdin){
    if(fl.indexOf("l")>=0||fl.indexOf("i")>=0||fl.indexOf("s")>=0)names.forEach(function(name){
     if(!canExec(n)&&name!=="."&&name!==".."){res+=name+": permission denied\n";return;}
     var c=name==="."?n:(name===".."?(nodeAt(pathOf(t+"/.."))||n):n.children[name]);res+=lsLine(name,c,fl)+"\n";});
-   else res+=names.map(function(name){return lsLine(name,n.children[name],fl);}).join("  ")+(names.length?"\n":"");
+   else res+=columnize(names.map(function(name){return lsLine(name,n.children[name],fl);}));
   });return res;}
  case "cat":{
   bad=badOpt("u","cat [-u] [file ...]");if(bad)return bad;
@@ -1717,7 +1759,7 @@ function runOne(argv,stdin){
   for(var mm=1;mm<=12;mm++)yout+=monthCal(mm,yr)+"\n";
   return yout;}
  case "stty":{
-  if(!args.length)return "speed "+ttyS.baud+" baud; erase = ^?; kill = ^U; intr = ^C"+(ttyS.echo?"":"; -echo")+(ttyS.raw?"; raw":"")+"\n";
+  if(!args.length)return wrapText("speed "+ttyS.baud+" baud; erase = ^?; kill = ^U; intr = ^C"+(ttyS.echo?"":"; -echo")+(ttyS.raw?"; raw":""))+"\n";
   var okM=["sane","echo","-echo","raw","-raw","cooked","-cooked","110","300","1200","2400","4800","9600"];
   for(var si=0;si<args.length;si++)if(okM.indexOf(args[si])<0)return err(args[si]+": unknown mode");
   args.forEach(ttyMode);
@@ -2284,9 +2326,20 @@ function fmtDate(ms){
 }
 function longLine(name,n){
  if(!n)return name;
+ // V6/V7 ls -l: mode, links, owner, size, date, name. no group column;
+ // that came later. on a narrow terminal the date loses its year
  var sz=n.type==="c"?n.dev:size(n);
  var links=n.type==="d"?2+Object.keys(n.children).filter(function(k){return n.children[k].type==="d";}).length:1;
- return perm(n)+" "+String(links).padStart(2)+" "+(n.owner||"root").padEnd(8)+" "+(n.group||n.owner||"root").padEnd(8)+" "+String(sz).padStart(6)+" "+fmtDate(n.mtime)+" "+name;
+ var owner=n.owner||"root";
+ var cols=termCols();
+ if(cols<38) // a very small terminal: the date goes first
+  return perm(n)+" "+links+" "+owner.padEnd(4)+" "+
+   String(sz).padStart(4)+" "+name;
+ if(cols<48)
+  return perm(n)+" "+links+" "+owner.padEnd(4)+" "+
+   String(sz).padStart(4)+" "+fmtDate(n.mtime).slice(0,6)+" "+name;
+ return perm(n)+" "+String(links).padStart(2)+" "+owner.padEnd(6)+" "+
+  String(sz).padStart(6)+" "+fmtDate(n.mtime)+" "+name;
 }
 function lsLine(name,n,fl,display){
  var label=display||name;
@@ -5776,9 +5829,9 @@ function printBaud(text,done){
  // large output arrives line by line, ls entries one by one,
  // cat a line at a time, not all at once. small output is
  // instant to the eye, as it was. ^C stops the stream.
- if(!text||text.length<=300){if(text)print(text);done();return;}
+ if(!text||text.length<=120){if(text)print(text);done();return;}
  var lines=text.replace(/\n$/,"").split("\n");
- var perTick=Math.max(16,Math.floor((ttyS.baud/10)*0.04));
+ var perTick=(ttyS.baud/10)*0.04; // characters per 40ms tick, at the real rate
  var budget=0,li=0,shown=0;
  var p={pid:nextPid++,ppid:42,user:env.USER,
   uid:(users()[env.USER]||{}).uid||0,cmd:"tty0",
@@ -5800,14 +5853,14 @@ function printBaud(text,done){
    var line=lines[li],cost=line.length+1-shown;
    if(budget<cost){
     // a long line still streams, character by character
-    if(shown===0&&budget>0){
-     shown=budget;budget=0;
+    if(shown===0&&budget>=1){
+     shown=Math.floor(budget);budget-=shown;
      var part=document.createElement("div");
      part.textContent=line.slice(0,shown);
      part.setAttribute("data-partial","1");
      out.appendChild(part);scroll();
-    }else if(budget>0){
-     shown+=budget;budget=0;
+    }else if(budget>=1){
+     var add=Math.floor(budget);shown+=add;budget-=add;
      var last=out.children[out.children.length-1];
      if(last)last.textContent=line.slice(0,shown);
      scroll();

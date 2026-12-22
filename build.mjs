@@ -635,11 +635,11 @@ function unixPage() {
     current: "/yayix/",
     back: "/",
     description: "Yayix is my toy terminal. I made it inspired by UNIX V7, and it runs on a PDP-11/70 of 1979. It is not real; reload it to reboot it.",
-    body: `<link rel="stylesheet" href="/unix.css?v=11">
+    body: `<link rel="stylesheet" href="/unix.css?v=12">
 <h1>Yayix</h1>
 ${fleuron()}
 <div class="unix-term" id="unix-term" tabindex="0" role="application" aria-label="Yayix, simulated terminal" data-bwignore="true"><div class="unix-out" id="unix-out" aria-live="polite"></div><div class="unix-inputline" id="unix-line" contenteditable="true" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" data-bwignore="true" aria-label="Yayix terminal"># █</div></div>
-<script src="/unix.js?v=26" defer></script>`,
+<script src="/unix.js?v=27" defer></script>`,
   });
 }
 
