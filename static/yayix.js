@@ -358,6 +358,21 @@ function panicText(msg){
  dead=true;phase="panic";
  return "__PANIC__\npanic: "+msg+"\nsyncing disks... done\n\nhalted. reload to reboot.\n";
 }
+// a panic is never silent: one line at a time, scrolled into
+// view, keyboard dead until reload. era style, no prompt after.
+function showPanic(text){
+ dead=true;phase="panic";moreState=null;ed=null;
+ var body=String(text||"").replace(/^\n+/,"").replace(/\n+$/,"");
+ if(body.indexOf("panic:")<0)
+  body="panic: root file system gone\nsyncing disks... done\n\nhalted. reload to reboot.";
+ print("");
+ body.split("\n").forEach(function(l){print(l||" ");});
+ lineEl.textContent="";
+ scroll();
+ if(window.requestAnimationFrame)
+  requestAnimationFrame(function(){scroll();});
+ setTimeout(scroll,60);
+}
 
 // magnetic tape, mt0. a file mark ends each file on the tape
 function tapeCheck(cmd){
@@ -674,9 +689,9 @@ function runBgProc(p){
  lastStatus=fgDoneSeq!==seqBefore?fgStatusValue:savedStatus;bgPid=savedBg;
  if(sentinel&&sentinel.indexOf("__PANIC__")>=0){
   if(out)print(out);
-  print(sentinel.slice(sentinel.indexOf("__PANIC__")+9));
   finishProc(p,1,0);
-  setPrompt();return;
+  showPanic(sentinel.slice(sentinel.indexOf("__PANIC__")+9));
+  return;
  }
  if(sentinel&&sentinel.indexOf("__SL__")>=0){
   var pre=sentinel.slice(0,sentinel.indexOf("__SL__"));
@@ -6320,7 +6335,8 @@ function finishSubmit(line){
    var sli=res.indexOf("__SL__");
    if(sli>=0){if(sli>0)print(res.slice(0,sli));startSl(res.slice(sli+6));return;}
    var pani=res.indexOf("__PANIC__");
-   if(pani>=0){print(res.slice(pani+9));setPrompt();return;}
+   if(pani>=0){if(pani>0)print(res.slice(0,pani));showPanic(res.slice(pani+9));return;}
+   if(phase==="panic"||dead&&root&&Object.keys(root.children).length===0&&res===""){showPanic("");return;}
    var exi=res.indexOf("__EXIT__");
    if(exi>=0){if(exi>0)print(res.slice(0,exi));doLogout();return;}
    printBaud(res,function(){
