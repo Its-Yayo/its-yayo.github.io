@@ -54,7 +54,7 @@ function freshFS(){return D({
  etc:D({
   passwd:F("root::0:0:the superuser:/:/bin/sh\ndaemon::1:1:system daemons:/:/bin/sh\nbin::2:2:binary owner:/bin:/bin/sh\nsys::3:3:system:/usr/sys:/bin/sh\nadm::4:4:accounting:/usr/adm:/bin/sh\nuucp::5:5:unix to unix copy:/usr/spool/uucppublic:/bin/sh\nnobody::32767:32767:unprivileged user:/nonexistent:/bin/sh\nyayo::1000:1000:Yayo:/usr/yayo:/bin/sh\n"),
   group:F("root::0:\ndaemon::1:\nbin::2:\nsys::3:\nadm::4:\nuucp::5:\nyayo::1000:\n"),
-  motd:F("a toy system, simulated. nothing here is real.\nhelp lists commands. reload to reboot.\n"),
+  motd:F("Welcome to Yayix 1.0.1.\nIt is a toy system, simulated.\nNothing here is real.\nRead README. Type help for\ncommands. Reload to reboot.\nBe careful as root.\n"),
   rc:F("echo 'booting yayix'\ndate\n")
  }),
  tmp:D({}),
