@@ -19,6 +19,6 @@ Also, I hold an [archive](https://y4yorc.github.io/) of how my site was in Dec 2
 - I love science. I love maths, physics (classical and quantum), thermodynamics, Maxwell's equations, proteins, free energy, calculus and whatever that trascends limits
 - I love BSDs, Linux and Unix-like operating systems. It includes the history of Unix, PWB/UNIX, BSD, SunOS, IRIX, etc... history of computing, mainframes, micros, minis...
 - I love ambiental and adventure games such as Myst and Riven, as well as Another World. The Manhole (1988) is another niche game I really like :)
-- I do workout everyday. I also run often, training for a marathon (but I do not use and like Strava ngl)
+- I do workout everyday. I also run. I'm training for a marathon (but I do not use and like Strava ngl)
 - I like to study for long periods of time without distractions
 
