@@ -213,9 +213,9 @@ function layout({ title, description, current, body, isHome = false, back = null
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(fullTitle)}</title>
 <meta name="description" content="${escapeHtml(description)}">
-<link rel="icon" href="/favicon.ico?v=4" sizes="any">
-<link rel="icon" href="/favicon-32x32.png?v=4" type="image/png" sizes="32x32">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4">
+<link rel="icon" href="/favicon.ico?v=5" sizes="any">
+<link rel="icon" href="/favicon-32x32.png?v=5" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=5">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="Yayo's Mind" href="/feed.xml">${og ? `
 <link rel="alternate" type="application/rss+xml" title="Yayo's Mind — Notes" href="/notes/feed.xml">
@@ -236,7 +236,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <div class="grain" aria-hidden="true"></div>
 <div class="sheet">
 ${isHome ? `<header class="masthead">
-<a href="/" aria-label="Yayo's Mind"><img class="pfp" src="/images/pfp.jpg?v=4" alt="Yayo" width="72" height="72"></a>
+<a href="/" aria-label="Yayo's Mind"><img class="pfp" src="/images/pfp.jpg?v=5" alt="Yayo" width="72" height="72"></a>
 ${nav(current)}
 </header>` : `<p class="go-back-wrap"><a class="go-back" href="${back || "/"}">&lt; Go back</a></p>`}
 <main>
@@ -402,7 +402,7 @@ const SHARE_ICON = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" 
 function noteQuoteHtml(quote) {
   if (!quote || !/^[a-z0-9]{4,32}$/.test(quote.id || "") || !quote.text || !quote.date) return "";
   return `<a class="note-quote" href="/notes/${quote.id}/" aria-label="Open the quoted note">
-<img class="note-quote-avatar" src="/images/pfp.jpg?v=4" alt="" width="28" height="28">
+<img class="note-quote-avatar" src="/images/pfp.jpg?v=5" alt="" width="28" height="28">
 <span class="note-quote-main">
 <span class="note-quote-head"><span class="note-name">Yayo</span> <time class="note-quote-time" datetime="${escapeHtml(quote.date)}" data-rel-time="${escapeHtml(quote.date)}" title="${escapeHtml(fmtDateTime(quote.date))}">${relTime(quote.date)}</time></span>
 <span class="note-quote-text">${escapeHtml(String(quote.text).trim()).replace(/\n/g, "<br>")}</span>
@@ -429,7 +429,7 @@ function noteCard(note, { individual = false } = {}) {
   const url = `${SITE_URL}/notes/${note.id}/`;
   const quote = noteQuoteHtml(note.quote);
   return `<article class="note${individual ? " note-individual" : ""}"${individual ? "" : ` data-note-href="/notes/${note.id}/"`}>
-<img class="note-avatar" src="/images/pfp.jpg?v=4" alt="" width="44" height="44">
+<img class="note-avatar" src="/images/pfp.jpg?v=5" alt="" width="44" height="44">
 <div class="note-main">
 <p class="note-head"><span class="note-name">Yayo</span> <a class="note-time" href="/notes/${note.id}/" title="${escapeHtml(fmtDateTime(note.date))}"><time datetime="${escapeHtml(note.date)}" data-rel-time="${escapeHtml(note.date)}">${relTime(note.date)}</time></a></p>
 <div class="note-text${individual ? "" : " note-clamp"}">
