@@ -67,11 +67,6 @@
       "title": "My work",
       "items": [
         {
-          "label": "Codeberg",
-          "value": "Its-Yayo",
-          "href": "https://codeberg.org/Its-Yayo"
-        },
-        {
           "label": "GitLab",
           "value": "Its-Yayo",
           "href": "https://gitlab.com/Its-Yayo"
