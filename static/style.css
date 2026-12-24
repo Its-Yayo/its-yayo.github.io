@@ -761,8 +761,8 @@ a.note-link:hover { border-color: var(--links); text-decoration: none; }
   overflow-wrap: break-word;
 }
 .note-link-title-plain { color: var(--text); padding: 0.95rem 1rem 0; }
-/* Spotify: text left, the square cover small at the right, whole
-   and uncropped. Neutral frame on the stoic sheet, both themes. */
+/* Spotify: official logo first, title and artist below, text left,
+   square cover small at the right, whole and uncropped. */
 a.note-link-spotify {
   background: linear-gradient(135deg, var(--sheet-top), var(--bg-deep));
   transition: border-color .2s ease, transform .2s ease;
@@ -800,9 +800,9 @@ a.note-link-spotify .note-link-body {
   color: var(--muted);
   font-size: 1rem;
   line-height: 1.45;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0;
 }
-a.note-link-spotify .note-link-site { color: var(--muted); font-size: 0.82rem; letter-spacing: 0.04em; }
+a.note-link-spotify .note-link-site { color: var(--muted); font-size: 0.82rem; letter-spacing: 0.04em; margin-bottom: 0.85rem; }
 a.note-link-spotify .note-link-logo { width: 98px; height: auto; flex-basis: auto; }
 a.note-link-spotify .note-link-logo-light { display: none; }
 [data-theme="light"] a.note-link-spotify .note-link-logo-dark { display: none; }
