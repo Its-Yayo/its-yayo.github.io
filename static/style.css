@@ -761,6 +761,11 @@ a.note-link:hover { border-color: var(--links); text-decoration: none; }
   overflow-wrap: break-word;
 }
 .note-link-title-plain { color: var(--text); padding: 0.95rem 1rem 0; }
+/* Spotify artwork stays square and untouched: no crop, no text over it.
+   The title and attribution sit below the cover. */
+a.note-link-spotify { max-width: 420px; }
+a.note-link-spotify .note-link-img { aspect-ratio: 1 / 1; object-fit: contain; }
+.note-link-title-below { color: var(--text); margin-bottom: 0.45rem; }
 .note-link-body { display: block; padding: 0.65rem 1rem 0.85rem; }
 .note-link-site {
   display: flex;
