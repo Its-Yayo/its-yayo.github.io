@@ -409,7 +409,7 @@ function noteLinkHtml(link) {
   const hasImg = typeof link.image === "string" && /^\/images\/[a-z0-9._\/-]+$/i.test(link.image) && !link.image.includes("..");
   const domain = String(link.domain || "");
   const logo = domain.includes("spotify")
-    ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1DB954"/><g fill="none" stroke="#191414" stroke-linecap="round"><path d="M5 8.9C8.4 7.2 14 7.3 19 9.8" stroke-width="1.95"/><path d="M5.7 12.3C8.7 10.9 13.4 11 17.9 13.2" stroke-width="1.75"/><path d="M6.5 15.5C9 14.4 12.8 14.5 16.5 16.3" stroke-width="1.55"/></g></svg>`
+    ? `<img class="note-link-logo" src="/images/spotify-logo.png" alt="" width="22" height="22">`
     : (domain.includes("youtube") || domain === "youtu.be")
     ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="3.5" fill="#FF0000"/><path d="m10 9.25 5 2.75-5 2.75Z" fill="#fff"/></svg>`
     : "";
