@@ -772,7 +772,7 @@ ${g.items
     title: "Projects",
     current: "/projects/",
     back: "/",
-    description: "My projects: Yayix, Still, Ramskit, BioDatos, Yayo's Mind, and a few ideas I have.",
+    description: "My projects: Yayix, Still, Ramskit, BioDatos, and Yayo's Mind.",
     body: `<h1>Projects</h1>
 ${fleuron()}
 <p class="quiet">${escapeHtml(c.intro)}</p>

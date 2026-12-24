@@ -28,19 +28,6 @@
           "href": "/"
         }
       ]
-    },
-    {
-      "title": "Ideas",
-      "items": [
-        {
-          "label": "pity",
-          "summary": "It is my idea, yeahhh. I want it to be a small C tool for Linux, and I want it to inspect /proc/<pid>: RSS, VMS, heap, stack, visual debugging, snapshots."
-        },
-        {
-          "label": "Math exercises",
-          "summary": "It is my idea. I want a public repository of math exercises, and I do them by hand, for myself and for anyone they may help."
-        }
-      ]
     }
   ]
 }
