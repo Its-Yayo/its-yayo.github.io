@@ -784,11 +784,6 @@ a.note-link-spotify .note-link-body {
   border-radius: 12px;
   display: block;
 }
-@media (max-width: 520px) {
-  a.note-link-spotify .note-link-body { gap: 1rem; padding: 1rem; }
-  .note-link-cover { width: 84px; height: 84px; border-radius: 10px; }
-  .note-link-title-below { font-size: 1.4rem; }
-}
 .note-link-title-below {
   color: var(--text);
   font-size: 1.65rem;
@@ -807,6 +802,25 @@ a.note-link-spotify .note-link-logo { width: 98px; height: auto; flex-basis: aut
 a.note-link-spotify .note-link-logo-light { display: none; }
 [data-theme="light"] a.note-link-spotify .note-link-logo-dark { display: none; }
 [data-theme="light"] a.note-link-spotify .note-link-logo-light { display: block; }
+@media (max-width: 520px) {
+  a.note-link-spotify .note-link-body { gap: 0.85rem; padding: 0.95rem; }
+  a.note-link-spotify .note-link-cover { width: 72px; height: 72px; border-radius: 10px; }
+  a.note-link-spotify .note-link-title-below {
+    font-size: 1.18rem;
+    line-height: 1.2;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+  }
+  a.note-link-spotify .note-link-artist { font-size: 0.9rem; line-height: 1.35; }
+  a.note-link-spotify .note-link-site { margin-bottom: 0.65rem; }
+  a.note-link-spotify .note-link-logo { width: 82px; }
+}
+@media (max-width: 360px) {
+  a.note-link-spotify .note-link-body { gap: 0.7rem; padding: 0.85rem; }
+  a.note-link-spotify .note-link-cover { width: 64px; height: 64px; }
+  a.note-link-spotify .note-link-title-below { font-size: 1.05rem; }
+}
 .note-link-body { display: block; padding: 0.65rem 1rem 0.85rem; }
 .note-link-site {
   display: flex;
