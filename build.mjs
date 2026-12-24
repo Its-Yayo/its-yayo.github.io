@@ -228,7 +228,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=final6">
+<link rel="stylesheet" href="/style.css?v=final7">
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -419,8 +419,9 @@ function noteLinkHtml(link) {
   const isSpotify = domain.includes("spotify");
   if (isSpotify) {
     const artist = link.description ? `<span class="note-link-artist">${escapeHtml(link.description)}</span>` : "";
+    const cover = hasImg ? `<img class="note-link-cover" src="${escapeHtml(link.image)}" alt="" loading="lazy" width="112" height="112">` : "";
     return `<a class="note-link note-link-spotify" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.title)} on Spotify">
-<span class="note-link-body"><span class="note-link-title note-link-title-below">${escapeHtml(link.title)}</span>${artist}<span class="note-link-site">${logo}<span>${site}</span></span></span>
+<span class="note-link-body"><span class="note-link-text"><span class="note-link-title note-link-title-below">${escapeHtml(link.title)}</span>${artist}<span class="note-link-site">${logo}<span>${site}</span></span></span>${cover}</span>
 </a>`;
   }
   const media = hasImg

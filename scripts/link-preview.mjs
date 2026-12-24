@@ -79,7 +79,7 @@ async function metadata(url) {
       artist = meta(html, ["music:musician_description"]) ||
         (meta(html, ["og:description"]).split("·")[0] || "").trim() || artist;
     } catch {}
-    return { ...m, description: artist, imageUrl: "", siteName: m.siteName || "Spotify" };
+    return { ...m, description: artist, siteName: m.siteName || "Spotify" };
   }
   if (host === "youtube.com" || host === "youtu.be" || host === "music.youtube.com" || host === "m.youtube.com") {
     const m = await oembed("https://www.youtube.com/oembed", url);
