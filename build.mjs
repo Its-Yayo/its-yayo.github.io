@@ -228,7 +228,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=final3">
+<link rel="stylesheet" href="/style.css?v=final4">
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -409,7 +409,7 @@ function noteLinkHtml(link) {
   const hasImg = typeof link.image === "string" && /^\/images\/[a-z0-9._\/-]+$/i.test(link.image) && !link.image.includes("..");
   const domain = String(link.domain || "");
   const logo = domain.includes("spotify")
-    ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1DB954"/><path d="M17.9 10.9a.75.75 0 0 0-1-.25c-2.9-1.75-7.65-1.9-10.5-.65a.75.75 0 1 0 .55 1.4c2.45-1.1 6.7-.95 9.2.55.35.2.8.1 1-.25a.75.75 0 0 0-.25-.8Zm-.15 2.75a.62.62 0 0 0-.85-.2c-2.4 1.45-6 1.9-8.8 1.05a.62.62 0 1 0-.35 1.2c3.2.95 7.1.45 9.8-1.2.3-.2.4-.55.2-.85Zm-1.1 2.7a.5.5 0 0 0-.7-.15c-2.1 1.3-4.75 1.6-7 .9a.5.5 0 1 0-.3.95c2.5.8 5.45.45 7.85-1 .25-.15.3-.45.15-.7Z" fill="#191414" transform="translate(0 -.6)"/></svg>`
+    ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1DB954"/><g fill="none" stroke="#191414" stroke-linecap="round"><path d="M5 8.9C8.4 7.2 14 7.3 19 9.8" stroke-width="1.95"/><path d="M5.7 12.3C8.7 10.9 13.4 11 17.9 13.2" stroke-width="1.75"/><path d="M6.5 15.5C9 14.4 12.8 14.5 16.5 16.3" stroke-width="1.55"/></g></svg>`
     : (domain.includes("youtube") || domain === "youtu.be")
     ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="3.5" fill="#FF0000"/><path d="m10 9.25 5 2.75-5 2.75Z" fill="#fff"/></svg>`
     : "";
