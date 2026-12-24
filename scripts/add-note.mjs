@@ -12,12 +12,15 @@
    Workflow: Yayo sends "nota: <texto>" or "re-nota <url>: <texto>"
    in chat; the assistant runs this, builds, publishes, and returns
    the link. Text is stored exactly as given, never edited.
+   A URL in the text gets an X-style static link card
+   (metadata + cover saved locally, see link-preview.mjs).
    A re-nota snapshots the quoted note { id, text, date } so the
    bubble survives even if the original is deleted. */
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { linkPreviewFor } from "./link-preview.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const file = path.join(root, "content/notes.json");
@@ -106,7 +109,8 @@ if (imagePaths.length) {
     images.push(`/images/notes/${name}`);
   }
 }
-const note = { id, text, date: new Date().toISOString(), ...(quote ? { quote } : {}), ...(images.length ? { images } : {}) };
+const link = await linkPreviewFor(text, root, id);
+const note = { id, text, date: new Date().toISOString(), ...(quote ? { quote } : {}), ...(images.length ? { images } : {}), ...(link ? { link } : {}) };
 notes.push(note);
 fs.writeFileSync(file, JSON.stringify(notes, null, 2) + "\n");
 console.log(`note ${id} -> https://its-yayo.github.io/notes/${id}/`);

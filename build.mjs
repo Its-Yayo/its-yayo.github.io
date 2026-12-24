@@ -342,7 +342,7 @@ ${paginationNav(page, all.length, `/blog/${category}/`)}
 }
 
 /* Notes: short public notes, one card each, every note its own page.
-   Data lives in content/notes.json: [{ id, text, date, quote?, images? }] (max 8 images) where id
+   Data lives in content/notes.json: [{ id, text, date, quote?, images?, link? }] (max 8 images) where id
    is a short hash (see scripts/add-note.mjs) and date is ISO with
    timezone. A re-nota carries quote: { id, text, date }, a snapshot of
    the quoted note, preserved even if the original is deleted.
@@ -389,12 +389,31 @@ function fmtDateTime(iso) {
   });
 }
 
-function noteTextHtml(text) {
-  return String(text)
-    .trim()
+function noteTextHtml(text, cardUrl = "") {
+  let t = String(text).trim();
+  if (cardUrl) t = t.replace(cardUrl, "").replace(/[ \t]+\n/g, "\n").trim();
+  if (!t) return "";
+  const linkify = (escaped) => escaped.replace(/https?:\/\/[^\s<>"')\]]+/g, (u) => {
+    const clean = u.replace(/[.,;:!?]+$/, "");
+    const tail = u.slice(clean.length);
+    return `<a class="note-url" href="${clean}" target="_blank" rel="noopener noreferrer">${clean}</a>${tail}`;
+  });
+  return t
     .split(/\n{2,}/)
-    .map((para) => `<p>${escapeHtml(para).replace(/\n/g, "<br>")}</p>`)
+    .map((para) => `<p>${linkify(escapeHtml(para)).replace(/\n/g, "<br>")}</p>`)
     .join("\n");
+}
+
+function noteLinkHtml(link) {
+  if (!link || !/^https?:\/\//.test(link.url || "") || !link.title) return "";
+  const img = typeof link.image === "string" && /^\/images\/[a-z0-9._\/-]+$/i.test(link.image) && !link.image.includes("..")
+    ? `<img class="note-link-img" src="${escapeHtml(link.image)}" alt="" loading="lazy">` : "";
+  const site = link.siteName && link.siteName !== link.domain
+    ? `${escapeHtml(link.siteName)} · ${escapeHtml(link.domain || "")}` : escapeHtml(link.domain || "");
+  const desc = link.description ? `<span class="note-link-desc">${escapeHtml(link.description)}</span>` : "";
+  return `<a class="note-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.title)}">
+${img}<span class="note-link-body"><span class="note-link-site">${site}</span><span class="note-link-title">${escapeHtml(link.title)}</span>${desc}</span>
+</a>`;
 }
 
 const SHARE_ICON = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg>`;
@@ -433,10 +452,10 @@ function noteCard(note, { individual = false } = {}) {
 <div class="note-main">
 <p class="note-head"><span class="note-name">Yayo</span> <a class="note-time" href="/notes/${note.id}/" title="${escapeHtml(fmtDateTime(note.date))}"><time datetime="${escapeHtml(note.date)}" data-rel-time="${escapeHtml(note.date)}">${relTime(note.date)}</time></a></p>
 <div class="note-text${individual ? "" : " note-clamp"}">
-${noteTextHtml(note.text)}
+${noteTextHtml(note.text, note.link?.url)}
 </div>
 ${individual ? "" : `<p class="note-read-more" hidden><a href="/notes/${note.id}/">..... Read more</a></p>`}
-${noteImagesHtml(note)}${quote ? `${quote}\n` : ""}<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
+${noteImagesHtml(note)}${noteLinkHtml(note.link)}${quote ? `${quote}\n` : ""}<p class="note-actions"><button class="note-share" type="button" data-copy="${url}" aria-label="Copy link to this note">${SHARE_ICON}<span class="note-share-label" aria-live="polite"></span></button></p>
 </div>
 </article>`;
 }

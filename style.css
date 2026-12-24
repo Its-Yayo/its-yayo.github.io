@@ -720,3 +720,52 @@ a.note-quote:hover .note-quote-text { color: var(--text); }
 /* no scrollbars */
 *{scrollbar-width:none;-ms-overflow-style:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* Link preview card: ours, X-style, static. Cover on top, then
+   site/domain, title, description. Stoic cream in both themes. */
+.note-url { color: var(--links); overflow-wrap: anywhere; }
+a.note-link {
+  display: block;
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--bg-deep);
+}
+a.note-link:hover { border-color: var(--links); text-decoration: none; }
+.note-link-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.91 / 1;
+  object-fit: cover;
+  background: var(--bg-deep);
+}
+.note-link-body { display: block; padding: 0.8rem 1rem 0.95rem; }
+.note-link-site {
+  display: block;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.note-link-title {
+  display: block;
+  margin-top: 0.2rem;
+  font-family: var(--serif);
+  font-size: 1.02rem;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+.note-link-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
