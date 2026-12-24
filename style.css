@@ -721,8 +721,9 @@ a.note-quote:hover .note-quote-text { color: var(--text); }
 *{scrollbar-width:none;-ms-overflow-style:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
 
-/* Link preview card: ours, X-style, static. Cover on top, then
-   site/domain, title, description. Stoic cream in both themes. */
+/* Link preview card: ours, faithful to X's large card, static.
+   Cover with the title overlaid on a gradient, then a domain row
+   with the site's logo (nominative use). Stoic cream, both themes. */
 .note-url { color: var(--links); overflow-wrap: anywhere; }
 a.note-link {
   display: block;
@@ -735,6 +736,7 @@ a.note-link {
   background: var(--bg-deep);
 }
 a.note-link:hover { border-color: var(--links); text-decoration: none; }
+.note-link-media { position: relative; display: block; }
 .note-link-img {
   display: block;
   width: 100%;
@@ -742,29 +744,40 @@ a.note-link:hover { border-color: var(--links); text-decoration: none; }
   object-fit: cover;
   background: var(--bg-deep);
 }
-.note-link-body { display: block; padding: 0.8rem 1rem 0.95rem; }
-.note-link-site {
+.note-link-overlay {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
   display: block;
-  font-size: 0.82rem;
-  letter-spacing: 0.02em;
-  color: var(--muted);
+  padding: 2.6rem 1rem 0.85rem;
+  background: linear-gradient(to top, rgba(12,11,10,.88) 0%, rgba(12,11,10,.55) 55%, rgba(12,11,10,0) 100%);
 }
 .note-link-title {
   display: block;
-  margin-top: 0.2rem;
   font-family: var(--serif);
-  font-size: 1.02rem;
-  line-height: 1.45;
-  color: var(--text);
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #f0eae0;
   overflow-wrap: break-word;
 }
+.note-link-title-plain { color: var(--text); padding: 0.95rem 1rem 0; }
+.note-link-body { display: block; padding: 0.65rem 1rem 0.85rem; }
+.note-link-site {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.note-link-logo { width: 18px; height: 18px; flex: 0 0 18px; display: block; }
 .note-link-desc {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  margin-top: 0.25rem;
+  margin-top: 0.3rem;
   font-size: 0.9rem;
   line-height: 1.5;
   color: var(--muted);

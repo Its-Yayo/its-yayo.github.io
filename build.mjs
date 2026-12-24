@@ -406,13 +406,21 @@ function noteTextHtml(text, cardUrl = "") {
 
 function noteLinkHtml(link) {
   if (!link || !/^https?:\/\//.test(link.url || "") || !link.title) return "";
-  const img = typeof link.image === "string" && /^\/images\/[a-z0-9._\/-]+$/i.test(link.image) && !link.image.includes("..")
-    ? `<img class="note-link-img" src="${escapeHtml(link.image)}" alt="" loading="lazy">` : "";
-  const site = link.siteName && link.siteName !== link.domain
-    ? `${escapeHtml(link.siteName)} · ${escapeHtml(link.domain || "")}` : escapeHtml(link.domain || "");
+  const hasImg = typeof link.image === "string" && /^\/images\/[a-z0-9._\/-]+$/i.test(link.image) && !link.image.includes("..");
+  const domain = String(link.domain || "");
+  const logo = domain.includes("spotify")
+    ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1DB954"/><path d="M17.9 10.9a.75.75 0 0 0-1-.25c-2.9-1.75-7.65-1.9-10.5-.65a.75.75 0 1 0 .55 1.4c2.45-1.1 6.7-.95 9.2.55.35.2.8.1 1-.25a.75.75 0 0 0-.25-.8Zm-.15 2.75a.62.62 0 0 0-.85-.2c-2.4 1.45-6 1.9-8.8 1.05a.62.62 0 1 0-.35 1.2c3.2.95 7.1.45 9.8-1.2.3-.2.4-.55.2-.85Zm-1.1 2.7a.5.5 0 0 0-.7-.15c-2.1 1.3-4.75 1.6-7 .9a.5.5 0 1 0-.3.95c2.5.8 5.45.45 7.85-1 .25-.15.3-.45.15-.7Z" fill="#191414" transform="translate(0 -.6)"/></svg>`
+    : (domain.includes("youtube") || domain === "youtu.be")
+    ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="3.5" fill="#FF0000"/><path d="m10 9.25 5 2.75-5 2.75Z" fill="#fff"/></svg>`
+    : "";
+  const site = link.siteName && link.siteName !== domain
+    ? `${escapeHtml(link.siteName)} · ${escapeHtml(domain)}` : escapeHtml(domain);
   const desc = link.description ? `<span class="note-link-desc">${escapeHtml(link.description)}</span>` : "";
+  const media = hasImg
+    ? `<span class="note-link-media"><img class="note-link-img" src="${escapeHtml(link.image)}" alt="" loading="lazy"><span class="note-link-overlay"><span class="note-link-title">${escapeHtml(link.title)}</span></span></span>`
+    : `<span class="note-link-title note-link-title-plain">${escapeHtml(link.title)}</span>`;
   return `<a class="note-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.title)}">
-${img}<span class="note-link-body"><span class="note-link-site">${site}</span><span class="note-link-title">${escapeHtml(link.title)}</span>${desc}</span>
+${media}<span class="note-link-body"><span class="note-link-site">${logo}<span>${site}</span></span>${desc}</span>
 </a>`;
 }
 
