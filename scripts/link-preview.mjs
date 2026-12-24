@@ -73,7 +73,13 @@ async function metadata(url) {
   const host = u.hostname.replace(/^www\./, "");
   if (host === "open.spotify.com" || host === "spotify.link") {
     const m = await oembed("https://open.spotify.com/oembed", url);
-    return { ...m, siteName: m.siteName || "Spotify" };
+    let artist = m.description;
+    try {
+      const { text: html } = await fetchText(url, "text/html");
+      artist = meta(html, ["music:musician_description"]) ||
+        (meta(html, ["og:description"]).split("·")[0] || "").trim() || artist;
+    } catch {}
+    return { ...m, description: artist, imageUrl: "", siteName: m.siteName || "Spotify" };
   }
   if (host === "youtube.com" || host === "youtu.be" || host === "music.youtube.com" || host === "m.youtube.com") {
     const m = await oembed("https://www.youtube.com/oembed", url);

@@ -761,11 +761,32 @@ a.note-link:hover { border-color: var(--links); text-decoration: none; }
   overflow-wrap: break-word;
 }
 .note-link-title-plain { color: var(--text); padding: 0.95rem 1rem 0; }
-/* Spotify artwork stays square and untouched: no crop, no text over it.
-   The title and attribution sit below the cover. */
-a.note-link-spotify { max-width: 420px; }
-a.note-link-spotify .note-link-img { aspect-ratio: 1 / 1; object-fit: contain; }
-.note-link-title-below { color: var(--text); margin-bottom: 0.45rem; }
+/* Spotify: text only. No cover, just the song, the artist and the
+   official green on the stoic sheet, in both themes. */
+a.note-link-spotify {
+  max-width: 420px;
+  background: linear-gradient(135deg, var(--sheet-top), var(--bg-deep));
+  border-color: color-mix(in srgb, #1db954 42%, var(--border));
+  box-shadow: inset 3px 0 0 #1db954;
+  transition: border-color .2s ease, transform .2s ease;
+}
+a.note-link-spotify:hover { border-color: #1db954; transform: translateY(-1px); }
+a.note-link-spotify .note-link-body { padding: 1.15rem 1.25rem 1.05rem; }
+.note-link-title-below {
+  color: var(--text);
+  font-size: 1.65rem;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.2rem;
+}
+.note-link-artist {
+  display: block;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.45;
+  margin-bottom: 0.85rem;
+}
+a.note-link-spotify .note-link-site { color: var(--muted); font-size: 0.82rem; letter-spacing: 0.04em; }
+a.note-link-spotify .note-link-logo { width: 24px; height: 24px; flex-basis: 24px; }
 .note-link-body { display: block; padding: 0.65rem 1rem 0.85rem; }
 .note-link-site {
   display: flex;
