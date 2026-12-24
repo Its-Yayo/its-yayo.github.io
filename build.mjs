@@ -228,7 +228,7 @@ function layout({ title, description, current, body, isHome = false, back = null
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Cascadia+Code:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=final9">
+<link rel="stylesheet" href="/style.css?v=final10">
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
@@ -409,7 +409,7 @@ function noteLinkHtml(link) {
   const hasImg = typeof link.image === "string" && /^\/images\/[a-z0-9._\/-]+$/i.test(link.image) && !link.image.includes("..");
   const domain = String(link.domain || "");
   const logo = domain.includes("spotify")
-    ? `<img class="note-link-logo note-link-logo-dark" src="/images/spotify-logo-white.png?v=1" alt="" width="22" height="22"><img class="note-link-logo note-link-logo-light" src="/images/spotify-logo-black.png?v=1" alt="" width="22" height="22">`
+    ? `<img class="note-link-logo note-link-logo-dark" src="/images/spotify-full-logo-white.svg" alt="Spotify" width="98" height="27"><img class="note-link-logo note-link-logo-light" src="/images/spotify-full-logo-black.svg" alt="Spotify" width="98" height="27">`
     : (domain.includes("youtube") || domain === "youtu.be")
     ? `<svg class="note-link-logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="3.5" fill="#FF0000"/><path d="m10 9.25 5 2.75-5 2.75Z" fill="#fff"/></svg>`
     : "";
@@ -421,7 +421,7 @@ function noteLinkHtml(link) {
     const artist = link.description ? `<span class="note-link-artist">${escapeHtml(link.description)}</span>` : "";
     const cover = hasImg ? `<img class="note-link-cover" src="${escapeHtml(link.image)}" alt="" loading="lazy" width="112" height="112">` : "";
     return `<a class="note-link note-link-spotify" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.title)} on Spotify">
-<span class="note-link-body"><span class="note-link-text"><span class="note-link-title note-link-title-below">${escapeHtml(link.title)}</span>${artist}<span class="note-link-site">${logo}<span>${site}</span></span></span>${cover}</span>
+<span class="note-link-body"><span class="note-link-text"><span class="note-link-title note-link-title-below">${escapeHtml(link.title)}</span>${artist}<span class="note-link-site">${logo}</span></span>${cover}</span>
 </a>`;
   }
   const media = hasImg

@@ -803,7 +803,7 @@ a.note-link-spotify .note-link-body {
   margin-bottom: 0.85rem;
 }
 a.note-link-spotify .note-link-site { color: var(--muted); font-size: 0.82rem; letter-spacing: 0.04em; }
-a.note-link-spotify .note-link-logo { width: 24px; height: 24px; flex-basis: 24px; }
+a.note-link-spotify .note-link-logo { width: 98px; height: auto; flex-basis: auto; }
 a.note-link-spotify .note-link-logo-light { display: none; }
 [data-theme="light"] a.note-link-spotify .note-link-logo-dark { display: none; }
 [data-theme="light"] a.note-link-spotify .note-link-logo-light { display: block; }
