@@ -15,7 +15,7 @@
         },
         {
           "label": "Ramskit",
-          "summary": "It is my small command-line tool. I wrote it in Python, and it encrypts and decrypts.",
+          "summary": "It is my small command-line tool. I wrote it in Python, and it encrypts and decrypts. Last release is v1.2.1 in 2024, I don't have plans to update it for now",
           "sourceHref": "https://github.com/Its-Yayo/Ramskit"
         },
         {
