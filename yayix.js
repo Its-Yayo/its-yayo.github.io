@@ -53,7 +53,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode===undefin
 function D(children,mode){return{type:"d",children:children||{},mode:mode===undefined?0o755:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt","yes","cron","update","at","uucp","uux","uustat","uucico","atrun","nm","size","strip","adb","ld","as"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt","yes","cron","update","at","uucp","uux","uustat","uucico","atrun","nm","size","strip","adb","ld","as","telnet"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -79,7 +79,32 @@ function freshFS(){return D({
  "README":F("yayix 2.0\n\nIt is a small system. It runs\nin your browser, and it does not\nleave it. I made it as a toy.\n\nIt has a shell, an editor, and\nsmall tools. It has a disk, a\ntape, and a console.\n\nI built it with plain HTML, CSS,\nand JavaScript. It runs in your\nbrowser, and it has no server.\nIts files live in memory, and a\nreload resets it.\n\n--\n\nCopyright (c) Yayo.\n\nIt is NOT UNIX V7. It is a toy\nkernel, and I call it Yayix. I\nmade it inspired by UNIX V7.\n\nI had the idea to put it inside\nmy personal blog, Yayo's Mind,\nbecause I am a big fan of the\nhistory of C, UNIX, BSD, SunOS,\nSolaris, IRIX, and Unix in\ngeneral.\n\nI made it between an LLM and me,\nwith my instructions and my\nknowledge of JavaScript. I will\nchange things in it myself in\nthe future, when I can. It is\nnot my number one priority now,\nbecause of my studies.\n\n-- Yayo\n"),
  notes:F("observacion\npresencia\nintencion\ncalma\n")
 });}
-var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null;
+var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null, telnet=null;
+// the neighbours. which of them answer is decided when the
+// machine boots: some days nobody picks up, some days all do.
+var TELNET_HOSTS={
+ research:{machine:"PDP-11/70",users:["ken","dmr","guest"],
+  motd:"research\n\nPlease log out when done.",
+  files:{"/usr/guest/notes":"the network is the\ntelephone, for now.\n","/etc/motd":"research\n"}},
+ cbosgd:{machine:"PDP-11/70",users:["mark","guest"],
+  motd:"cbosgd\n\nPlease log out when done.",
+  files:{"/usr/guest/notes":"columbus. the line\nis noisy today.\n","/etc/motd":"cbosgd\n"}},
+ decvax:{machine:"VAX-11/780",users:["dec","guest"],
+  motd:"decvax\n\nPlease log out when done.",
+  files:{"/usr/guest/notes":"a vax. it feels\nlarge in here.\n","/etc/motd":"decvax\n"}},
+ mhuxa:{machine:"PDP-11/70",users:["guest"],
+  motd:"mhuxa\n\nPlease log out when done.",
+  files:{"/usr/guest/notes":"murray hill.\n","/etc/motd":"mhuxa\n"}},
+ ulysses:{machine:"PDP-11/70",users:["rob","guest"],
+  motd:"ulysses\n\nPlease log out when done.",
+  files:{"/usr/guest/notes":"no mail.\n","/etc/motd":"ulysses\n"}}};
+var telnetUp=(function(){
+ var names=Object.keys(TELNET_HOSTS),r=Math.random(),n;
+ n=r<0.12?0:r<0.36?1:r<0.64?2:r<0.84?3:r<0.94?4:5;
+ for(var i=names.length-1;i>0;i--){
+  var j=Math.floor(Math.random()*(i+1)),t=names[i];
+  names[i]=names[j];names[j]=t;}
+ return names.slice(0,n);})();
 (function(){var y=nodeAt("/usr/yayo");if(y){y.owner="yayo";y.group="yayo";y.children.notes.owner="yayo";y.children.notes.group="yayo";}})();
 var phase="console", bootTimer=null, singleUser=false;
 var moreState=null,captureDepth=0; // more pager, and stdout captured away from the tty
@@ -248,7 +273,13 @@ function ttyDescribe(){
   ttyCharName(ttyS.quit)+"; eof = "+ttyCharName(ttyS.eof)+
   "; start = "+ttyCharName(ttyS.start)+"; stop = "+
   ttyCharName(ttyS.stop)+"; "+ttyFlags();}
-function promptStr(){return env.USER==="root"?"# ":"$ ";}
+function promptStr(){
+ if(telnet){
+  if(telnet.stage==="login")return "login: ";
+  if(telnet.stage==="pass")return "Password: ";
+  if(telnet.stage==="escape")return "telnet> ";
+  return "$ ";}
+ return env.USER==="root"?"# ":"$ ";}
 function users(){var n=null;try{n=root.children.etc.children.passwd;}catch(e){}var o={};if(!n||n.type!=="f")return o;n.content.split("\n").forEach(function(l){if(!l)return;var f=l.split(":");o[f[0]]={name:f[0],uid:+f[2],gid:+f[3],gecos:f[4],home:f[5],shell:f[6]};});return o;}
 function groups(){var n=null;try{n=root.children.etc.children.group;}catch(e){}
  var o={};if(!n||n.type!=="f")return o;
@@ -472,7 +503,7 @@ var MAN={
  uucp:"UUCP(1)\n\nuucp [-m] file system!file\n\nCopy a file to another system.\nThe request is queued in\n/usr/spool/uucp; uucico makes the\ncall. A destination of ~/file is\nput in the public directory there.\n-m mails a note when it is sent.",
  uux:"UUX(1)\n\nuux system!command [arg ...]\n\nQueue a command for another system,\nwith the standard input as its\ninput. Mail is sent this way, as\nuux system!rmail user.",
  uustat:"UUSTAT(1)\n\nuustat [-k job]\n\nPrint the uucp queue: job, system,\nwhat is waiting, and why. -k kills\na job of your own.",
- uucico:"UUCICO(8)\n\nuucico [-r1]\n\nThe uucp daemon. It reads the\nqueue in /usr/spool/uucp and calls\nthe systems named in\n/usr/lib/uucp/L.sys, at the times\nthat file allows. A system that is\nnot in L.sys is not called; its\njobs wait in the queue.",
+ uucico:"UUCICO(8)\n\nuucico [-r1]\n\nThe uucp daemon. It reads the\nqueue in /usr/spool/uucp and calls\nthe systems named in\n/usr/lib/uucp/L.sys, at the times\nthat file allows. A system that is\nnot in L.sys is not called; its\njobs wait in the queue.", telnet:"TELNET(1)\n\ntelnet host\n\nTalk to another system over\nthe network. The far system\nasks for a login name, as its\nown console would. The escape\ncharacter is ^]; at the telnet>\nprompt, close ends the call.\nA system that does not answer\nis not up, or the line is down.",
  passwd:"PASSWD(1)\n\npasswd [user]\n\nChange a password. A user may\nchange only his own; the super-user\nmay change any.",
  su:"SU(1)\n\nsu [-] [user]\n\nBecome another user. The default is\nthe super-user. With -, set HOME\nand change to that directory.",
  expr:"EXPR(1)\n\nexpr arg ...\n\nEvaluate the expression and print\nthe result. Operators + - * / %,\n= != < <= > >=, and the functions\nlength, substr, index and match.",
@@ -768,7 +799,7 @@ var MEM_USER=478208,SWAP_SIZE=1048576,NPROC=64,PIPE_CAP=4096;
 var initProc=null,shProc=null,gettyProc=null,cronProc=null,updateProc=null,uucicoProc=null;
 var schedTimer=null,loadAvg=0,lastCronMinute=-1,lastUpdateAt=0;
 var PROC_SIZE={init:16384,sh:49152,getty:16384,login:24576,cron:24576,
- update:8192,uucico:32768,at:16384,atrun:16384,uucp:24576,uux:24576,uustat:16384,yes:8192,sleep:24576,ps:24576,ed:32768,awk:65536,
+ update:8192,uucico:32768,at:16384,atrun:16384,uucp:24576,telnet:24576,uux:24576,uustat:16384,yes:8192,sleep:24576,ps:24576,ed:32768,awk:65536,
  sed:32768,cc:98304,more:32768,grep:24576,sort:49152,cat:16384,
  head:16384,tail:16384,wc:16384,tee:16384,tar:49152,fsck:49152,
  mkfs:32768,sh_:49152};
@@ -3640,6 +3671,12 @@ function runOne(argv,stdin){
   }
   lastStatus=mpayload.status;
   return "__MORE__\u0001"+JSON.stringify(mpayload);}
+ case "telnet":
+  bad=badOpt("","telnet host");if(bad)return bad;
+  if(args.length!==1)return usage("telnet host");
+  if(!TELNET_HOSTS[args[0]])
+   return "telnet: "+args[0]+": unknown host\n";
+  return "__TELNET__"+args[0];
  case "ed":
   bad=badOpt("","ed [file]");if(bad)return bad;
   if(args.length>1)return usage("ed [file]");
@@ -10097,6 +10134,115 @@ function exec(line){
  }
 }
 
+// telnet. the far machine is not this machine: it has its
+// own login, its own files, and it answers only if it is up.
+// the line is slow, as lines were.
+function telnetPrint(text,done){
+ phase="wait";setPrompt();
+ var ms=Math.min(2500,Math.max(250,text.length*1000/120));
+ setTimeout(function(){
+  if(text)print(text);
+  phase="shell";setPrompt();focusTerm();
+  if(done)done();
+ },ms);}
+function startTelnet(host){
+ var up=telnetUp.indexOf(host)>=0;
+ print("Trying "+host+"...");
+ phase="wait";setPrompt();
+ setTimeout(function(){
+  if(!up){
+   print("telnet: connect: Connection timed out");
+   lastStatus=1;phase="shell";setPrompt();focusTerm();return;}
+  telnet={host:host,stage:"login",user:"",cwd:"/usr/guest",
+   tries:0};
+  telnetPrint("Connected to "+host+".\n"+
+   "Escape character is '^]'.\n\n"+
+   TELNET_HOSTS[host].machine+" UNIX");
+ },up?900+Math.random()*1500:3500);}
+function telnetClose(msg){
+ telnet=null;ttyS.echo=true;
+ print(msg||"Connection closed by foreign host.");
+ phase="shell";setPrompt();focusTerm();}
+function telnetShell(line){
+ var h=TELNET_HOSTS[telnet.host];
+ var parts=line.trim().split(/\s+/).filter(Boolean);
+ if(!parts.length)return "";
+ var cmd=parts[0],arg=parts[1]||"";
+ function path(a){
+  if(!a)return telnet.cwd;
+  var p=a[0]==="/"?a:telnet.cwd+"/"+a,o=[];
+  p.split("/").forEach(function(x){
+   if(!x||x===".")return;
+   if(x==="..")o.pop();else o.push(x);});
+  return "/"+o.join("/");}
+ if(cmd==="exit"||cmd==="logout")return null;
+ if(cmd==="pwd")return telnet.cwd+"\n";
+ if(cmd==="whoami")return telnet.user+"\n";
+ if(cmd==="uname")return h.machine+"\n";
+ if(cmd==="date")return new Date().toString()+"\n";
+ if(cmd==="echo")return parts.slice(1).join(" ")+"\n";
+ if(cmd==="who")return telnet.user+"  tty0\n";
+ if(cmd==="cd"){
+  var d=path(arg||"/usr/guest");
+  var dirs={"/":1,"/usr":1,"/usr/guest":1,"/etc":1,"/bin":1};
+  if(!dirs[d])return "cd: "+arg+": no such directory\n";
+  telnet.cwd=d;return "";}
+ if(cmd==="ls"){
+  var lp=path(arg),names={};
+  Object.keys(h.files).forEach(function(f){
+   if(f.indexOf(lp+"/")===0){
+    var rest=f.slice(lp.length+1);
+    if(rest)names[rest.split("/")[0]]=1;}});
+  if(lp==="/")["bin","etc","usr"].forEach(function(x){names[x]=1;});
+  if(lp==="/usr")names.guest=1;
+  var list=Object.keys(names).sort();
+  return list.length?list.join("\n")+"\n":
+   "ls: "+(arg||lp)+": no such file or directory\n";}
+ if(cmd==="cat"){
+  if(!arg)return "usage: cat file\n";
+  var f=h.files[path(arg)];
+  return f===undefined?
+   "cat: "+arg+": no such file or directory\n":f;}
+ return "sh: "+cmd+": not found\n";}
+function telnetCmd(line){
+ var h=TELNET_HOSTS[telnet.host];
+ if(telnet.stage==="escape"){
+  var c=line.trim();
+  if(c==="close"||c==="quit"){telnetClose(
+   "Connection closed.");return;}
+  if(c==="status"){
+   telnetPrint("Connected to "+telnet.host+".");return;}
+  if(c===""){
+   telnet.stage=telnet.back||"shell";setPrompt();return;}
+  telnetPrint("?Invalid command");return;}
+ if(telnet.stage==="login"){
+  var name=line.trim();
+  if(h.users.indexOf(name)<0||name==="root"){
+   telnet.tries++;
+   telnetPrint("login incorrect",function(){
+    if(telnet&&telnet.tries>=3)
+     telnetClose("Connection closed by foreign host.");});
+   return;}
+  telnet.user=name;
+  if(name==="guest"){
+   telnet.stage="shell";
+   telnetPrint(h.motd);return;}
+  telnet.stage="pass";ttyS.echo=false;setPrompt();return;}
+ if(telnet.stage==="pass"){
+  ttyS.echo=true;telnet.tries++;
+  telnet.stage="login";telnet.user="";
+  telnetPrint("login incorrect",function(){
+   if(telnet&&telnet.tries>=3)
+    telnetClose("Connection closed by foreign host.");});
+  return;}
+ var out=telnetShell(line);
+ if(out===null){
+  telnetPrint("",function(){
+   telnetClose("Connection closed by foreign host.");});
+  return;}
+ if(out)telnetPrint(out.replace(/\n$/,""));
+ else setPrompt();}
+
 // ed
 function startEd(file){
  var content="",exists=false;
@@ -10129,6 +10275,7 @@ function edCmd(line){
    return;}
   if(res.indexOf("__SL__")>=0)res="sl: not in ed\n";
   if(res.indexOf("__EXIT__")>=0)res="exit: not in ed\n";
+  if(res.indexOf("__TELNET__")>=0)res="telnet: not in ed\n";
   var pani2=res.indexOf("__PANIC__");
   if(pani2>=0)res=res.slice(pani2+9);
   if(res)print(res);
@@ -10422,6 +10569,7 @@ function moreKey(key,ctrl){
     catch(e){}
    }else if(res.indexOf("__SL__")>=0)print("sl: not in more");
    else if(res.indexOf("__ED__")===0)print("ed: use v");
+   else if(res.indexOf("__TELNET__")>=0)print("telnet: not in more");
    else if(res.indexOf("__PANIC__")>=0)
     print(res.slice(res.indexOf("__PANIC__")+9));
    else if(res)print(res);
@@ -10598,7 +10746,7 @@ function doLogout(){
  // sane, so a raw or -echo shell cannot trap the next login
  ttyS=ttyDefaults();ttyHeld="";
  singleUser=false;
- buf="";ed=null;moreState=null;history=[];hpos=0;lastStatus=0;umaskVal=0o022;
+ buf="";ed=null;telnet=null;moreState=null;history=[];hpos=0;lastStatus=0;umaskVal=0o022;
  cwd="/";oldcwd="/";curOwner="";
  env={HOME:"/",PATH:"/bin:/usr/bin",USER:"",LOGNAME:"",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
  exported={HOME:1,PATH:1,USER:1,LOGNAME:1,SHELL:1,TERM:1,PWD:1};
@@ -10695,6 +10843,7 @@ function goMulti(){
 function submit(){
  var line=buf;buf="";setPrompt();
  print((ed?"":(contBuf?"> ":promptStr()))+(ttyS.echo?line:""));
+ if(telnet){telnetCmd(line);return;}
  if(ed){edCmd(line);setPrompt();return;}
  if(!contBuf&&!line.trim()){setPrompt();return;}
  var full=contBuf?contBuf+line:line;
@@ -10774,6 +10923,9 @@ function finishSubmit(line){
     try{startMore(JSON.parse(res.slice(mpi+9)));}
     catch(e){print("more: internal error\n");setPrompt();}
     return;}
+   var tli=res.indexOf("__TELNET__");
+   if(tli>=0){if(tli>0)print(res.slice(0,tli));
+    startTelnet(res.slice(tli+10));return;}
    if(res.indexOf("__ED__")===0){startEd(res.slice(6));return;}
    var sli=res.indexOf("__SL__");
    if(sli>=0){if(sli>0)print(res.slice(0,sli));startSl(res.slice(sli+6));return;}
@@ -10798,7 +10950,7 @@ function finishSubmit(line){
 var coarse=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
 if(!coarse)lineEl.removeAttribute("contenteditable");
 function focusTerm(){var t=coarse?lineEl:term;try{t.focus({preventScroll:true});}catch(e){t.focus();}}
-function promptPrefix(){return ed?"":(contBuf?"> ":promptStr());}
+function promptPrefix(){return ed?"":(contBuf&&!telnet?"> ":promptStr());}
 function ttyKillLine(prefix){
  if(ttyS.echo)print(prefix+(ttyS.echo?buf:"")+ttyCharName(ttyS.kill));
  buf="";setPrompt();}
@@ -10896,6 +11048,16 @@ term.addEventListener("keydown",function(e){
   e.preventDefault();
   if(ttyFlow(code))return;
   if(ttyS.raw)return; // raw: no signals, no editing
+  if(telnet&&code==="\x1d"){ // ^] the telnet escape
+   if(ttyS.echo)print(promptPrefix()+buf+"^]");
+   buf="";telnet.back=telnet.stage==="escape"?
+    (telnet.back||"shell"):telnet.stage;
+   telnet.stage="escape";ttyS.echo=true;setPrompt();return;}
+  if(telnet&&code&&code===ttyS.intr){
+   print(promptPrefix()+buf+"^C");buf="";setPrompt();return;}
+  if(telnet&&code&&code===ttyS.eof&&!buf){
+   print(promptPrefix()+"^D");
+   telnetClose("Connection closed by foreign host.");return;}
   if(code&&code===ttyS.intr)shellIntr();
   else if(code&&code===ttyS.quit)shellQuit();
   else if(code&&ttyS.kill&&code===ttyS.kill)
@@ -10916,8 +11078,8 @@ term.addEventListener("keydown",function(e){
  else if(e.key==="Backspace"){
   // a glass tty sends DEL; it erases too, # is the default
   e.preventDefault();buf=buf.slice(0,-1);setPrompt();}
- else if(e.key==="ArrowUp"){e.preventDefault();if(hpos>0){hpos--;buf=history[hpos]||"";setPrompt();}}
- else if(e.key==="ArrowDown"){e.preventDefault();if(hpos<history.length){hpos++;buf=history[hpos]||"";setPrompt();}}
+ else if(e.key==="ArrowUp"){e.preventDefault();if(telnet)return;if(hpos>0){hpos--;buf=history[hpos]||"";setPrompt();}}
+ else if(e.key==="ArrowDown"){e.preventDefault();if(telnet)return;if(hpos<history.length){hpos++;buf=history[hpos]||"";setPrompt();}}
  else if(e.key==="Tab"||e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();}
  else if(e.key.length===1&&!e.altKey){
   e.preventDefault();ttyAddChar(e.key,promptPrefix());}
@@ -10987,7 +11149,7 @@ window.__unixTest={exec:exec,startMore:startMore,moreKey:moreKey,
  memInfo:function(){return{mem:MEM_USER,resident:residentBytes(),
   total:totalProcBytes(),load:loadAvg};},
  fgInterrupt:fgInterrupt,execAsync:execAsyncTop,
- getTty:function(){return Object.assign({},ttyS);},ttyAddChar:ttyAddChar,
+ getTelnet:function(){return telnet?{host:telnet.host,stage:telnet.stage,user:telnet.user,cwd:telnet.cwd}:null;},telnetUp:function(){return telnetUp.slice();},startTelnet:startTelnet,telnetCmd:telnetCmd,getTty:function(){return Object.assign({},ttyS);},ttyAddChar:ttyAddChar,
  ioDelay:function(line){return ioDelayForNode(shParse(line));},access:access,
  flushNotices:flushNotices,getTraps:function(){return Object.assign({},traps);}};
 })();
