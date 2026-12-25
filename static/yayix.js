@@ -53,7 +53,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode===undefin
 function D(children,mode){return{type:"d",children:children||{},mode:mode===undefined?0o755:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt","yes","cron","update"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -63,12 +63,12 @@ function freshFS(){return D({
   passwd:F("root::0:0:the superuser:/:/bin/sh\ndaemon::1:1:system daemons:/:/bin/sh\nbin::2:2:binary owner:/bin:/bin/sh\nsys::3:3:system:/usr/sys:/bin/sh\nadm::4:4:accounting:/usr/adm:/bin/sh\nuucp::5:5:unix to unix copy:/usr/spool/uucppublic:/bin/sh\nnobody::32767:32767:unprivileged user:/nonexistent:/bin/sh\nyayo::1000:1000:Yayo:/usr/yayo:/bin/sh\n"),
   group:F("root::0:\ndaemon::1:\nbin::2:\nsys::3:\nadm::4:\nuucp::5:\nyayo::1000:\n"),
   motd:F("Welcome to Yayix 1.0.1.\nIt is a toy system, simulated.\nNothing here is real.\nRead README. Type help for\ncommands. Reload to reboot.\nBe careful as root.\n"),
-  rc:F("echo 'booting yayix'\ndate\n")
+  rc:F("echo 'booting yayix'\ndate\ncron\nupdate\n")
  }),
- tmp:D({}),
+ tmp:D({},0o1777),
  usr:D({
   bin:bin(["ld","as","ar","nroff","troff","lint","yacc","lex"]),
-  lib:D({"libc.a":F("!<arch>\n",0o644)}),
+  lib:D({"libc.a":F("!<arch>\n",0o644),crontab:F("# minute hour day month weekday command\n# cron reads this file every minute, as root.\n")}),
   man:D({man1:D({ls:F("LS(1)\n\nls - list contents of directory\n"),ed:F("ED(1)\n\ned - text editor\n")})}),
   spool:D({uucppublic:D({}),mail:D({})}),
   yayo:D({notes:F("observacion\npresencia\nintencion\ncalma\n")}),
@@ -359,7 +359,7 @@ var MAN={
  echo:"echo [-n] [args]\nprint arguments. escapes: \\n \\t \\c \\\\",
  whoami:"whoami  print effective user",
  uname:"UNAME(1)\n\nuname [-asnrvm]\n-s system, -n node, -r release, -v version, -m machine, -a all",
- ps:"PS(1)\n\nps [-auxl]\nprocess status. S sleeping, R running, T stopped, Z zombie\n(defunct, until wait reaps it). -a all on tty, -x no tty too,\n-u user format, -l long format with ppid and nice",
+ ps:"PS(1)\n\nps [-auxl]\nprocess status. S sleeping, R running, T stopped, Z zombie\n(defunct, until wait reaps it), W swapped out to disk.\n-a all on tty, -x no tty too, -u user format with %CPU,\nSZ in kilobytes and cpu TIME, -l long format with ppid and nice",
  date:"date [+format]  print date and time",
  ed:"ED(1)\n\ned [file]\nline editor. a i c d m p n s w e f r q Q, . current, $ last, % all.\n? means error. h explains. !cmd runs shell",
  chmod:"CHMOD(1)\n\nchmod mode file ...\nmode is octal (000, 111, 400, 644, 755, 777, 4755 setuid,\n2755 setgid, 1755 sticky), symbolic (u+x, go-w, a=r, u+s),\nor written out as ls shows it (r--r--r--, rw-rw-rw-,\nrwxrwxrwx). only the owner, or root, may chmod",
@@ -428,6 +428,9 @@ var MAN={
  mkfs:"MKFS(8)\n\nmkfs device [blocks]\nmake a file system. mkfs /dev/rk1, or mkfs /dev/rk1 2000\nfor a smaller one. the root disk is mounted and mkfs\nrefuses it: that would destroy the system",
  umount:"umount device|dir  unmount a file system",
  crypt:"CRYPT(1)\n\ncrypt [-d] key\nencipher stdin to stdout with a rotor machine under an\neight character key; -d deciphers. a wrong key gives\nrubbish, quietly. this is the V7 way; DES lives in\ncrypt(3), for passwords",
+ yes:"YES(1)\n\nyes [string]\nprint string, or y, again and again until killed.\nonly the first argument is used, the 1979 way.\nyes > file fills the disk; yes | head dies of SIGPIPE",
+ cron:"CRON(8)\n\ncron\nclock daemon, started by /etc/rc. every minute it\nreads /usr/lib/crontab and runs due commands as root:\nminute hour day month weekday command, * means any.\nthere is no crontab command and no per-user crontab;\nthat came later. output is mailed to root",
+ update:"UPDATE(8)\n\nupdate\ndaemon started by /etc/rc. every 30 seconds it flushes\nfile system buffers to disk, like sync, so a halt\nloses less. kill it and dirty buffers stay dirty",
  sl:"SL(1)\n\nsl [-alFe]\nsteam locomotive. you meant ls, didn't you?\n-a accident, -l little, -F fly, -e ctrl-c stops it"};
 function panicText(msg){
  dead=true;phase="panic";
@@ -590,6 +593,188 @@ var SIGWORD={1:"Hangup",2:"Interrupt",3:"Quit",4:"Illegal instruction",
  17:"User signal 2",19:"Power failure"};
 var SIGCORE={3:1,4:1,5:1,6:1,8:1,10:1,11:1,12:1};
 var procs=[],fgProc=null,pendingNotices=[],traps={},dispatchCtx=null;
+// ---- memory, swapping, scheduling. the 11/70 here has 512k,
+// mem = 478208 is what is left for user programs after the
+// kernel and its buffers. processes have a size, resident
+// processes must fit in that, the rest are swapped out whole
+// to a 1m swap area, the V7 way: no paging, whole images.
+var MEM_USER=478208,SWAP_SIZE=1048576,NPROC=64,PIPE_CAP=4096;
+var initProc=null,shProc=null,gettyProc=null,cronProc=null,updateProc=null;
+var schedTimer=null,loadAvg=0,lastCronMinute=-1,lastUpdateAt=0;
+var PROC_SIZE={init:16384,sh:49152,getty:16384,login:24576,cron:24576,
+ update:8192,yes:8192,sleep:24576,ps:24576,ed:32768,awk:65536,
+ sed:32768,cc:98304,more:32768,grep:24576,sort:49152,cat:16384,
+ head:16384,tail:16384,wc:16384,tee:16384,tar:49152,fsck:49152,
+ mkfs:32768,sh_:49152};
+function sizeForCmd(cmd){
+ var base=String(cmd||"").trim().split(/\s+/)[0].split("/").pop().replace(/^-/,"");
+ return PROC_SIZE[base]||16384;}
+function ensureProc(p){
+ if(p.size===undefined)p.size=sizeForCmd(p.cmd);
+ if(p.resident===undefined)p.resident=true;
+ if(p.cpuMs===undefined)p.cpuMs=0;
+ if(p.startAt===undefined)p.startAt=Date.now();
+ if(p.lastRun===undefined)p.lastRun=Date.now();
+ if(p.ignore===undefined)p.ignore={};
+ if(p.openNodes===undefined)p.openNodes=[];
+ return p;}
+function mkProc(o){
+ var p=ensureProc(o);
+ if(p.pid===undefined)p.pid=nextPid++;
+ if(p.ppid===undefined)p.ppid=42;
+ if(p.user===undefined)p.user=env.USER;
+ if(p.uid===undefined)p.uid=(users()[p.user]||{}).uid||0;
+ if(p.state===undefined)p.state="S";
+ if(p.nice===undefined)p.nice=0;
+ if(p.bg===undefined)p.bg=false;
+ if(p.jobNo===undefined)p.jobNo=null;
+ if(p.cwd===undefined)p.cwd=cwd;
+ if(p.timer===undefined)p.timer=null;
+ if(p.remaining===undefined)p.remaining=0;
+ if(p.status===undefined)p.status=0;
+ if(p.sig===undefined)p.sig=0;
+ if(p.waited===undefined)p.waited=false;
+ if(p.tty===undefined)p.tty="co";
+ procs.push(p);startScheduler();return p;}
+function aliveProcs(){return procs.filter(function(p){return p.state!=="Z";});}
+function residentBytes(){
+ return aliveProcs().reduce(function(a,p){
+  return a+(p.resident?p.size:0);},0);}
+function totalProcBytes(){
+ return aliveProcs().reduce(function(a,p){return a+p.size;},0);}
+function runnableProcs(){
+ return aliveProcs().filter(function(p){
+  return p.state==="R"&&p.resident;});}
+function contention(){
+ var w=runnableProcs().reduce(function(a,p){
+  return a+20/(20+Math.max(0,p.nice||0));},0);
+ return Math.max(1,w);}
+function swapOutOne(except){
+ var cand=aliveProcs().filter(function(p){
+  return p.resident&&p!==except&&p!==fgProc&&!p.daemon&&
+   p.pid!==1&&p.pid!==42;})
+  .sort(function(a,b){
+   var sa=a.state==="R"?1:0,sb=b.state==="R"?1:0;
+   if(sa!==sb)return sa-sb; // sleeping first
+   return (a.lastRun||0)-(b.lastRun||0);})[0];
+ if(!cand)return false;
+ cand.resident=false;cand.swappedAt=Date.now();
+ return true;}
+function swapper(){
+ var guard=0;
+ while(residentBytes()>MEM_USER&&guard++<128)
+  if(!swapOutOne(null))break;
+ // bring back one swapped runnable process if there is room
+ var back=aliveProcs().filter(function(p){
+  return !p.resident&&p.state==="R"&&!p.swappingIn;})[0];
+ if(back&&residentBytes()+back.size<=MEM_USER){
+  back.swappingIn=true;
+  setTimeout(function(){
+   back.swappingIn=false;
+   if(back.state!=="Z")back.resident=true;},
+   Math.min(800,60+back.size/256));}}
+function trySwapIn(p,cb){
+ if(p.resident){cb();return;}
+ var guard=0;
+ while(residentBytes()+p.size>MEM_USER&&guard++<128)
+  if(!swapOutOne(p))break;
+ if(residentBytes()+p.size>MEM_USER){
+  p.state="S";
+  setTimeout(function(){
+   if(p.state!=="Z")trySwapIn(p,cb);},400);
+  return;}
+ // reading the image back off the swap disk takes its time
+ setTimeout(function(){
+  if(p.state==="Z")return;
+  p.resident=true;p.lastRun=Date.now();cb();},
+  Math.min(800,60+p.size/256));}
+function cronField(spec,val){
+ if(spec==="*")return true;
+ return spec.split(",").some(function(part){
+  var m=part.match(/^(\d+)-(\d+)$/);
+  if(m)return val>=+m[1]&&val<=+m[2];
+  return +part===val;});}
+function cronCheck(now){
+ now=now||new Date();
+ var minuteKey=now.getFullYear()*100000000+(now.getMonth()+1)*1000000+
+  now.getDate()*10000+now.getHours()*100+now.getMinutes();
+ if(minuteKey===lastCronMinute)return;
+ lastCronMinute=minuteKey;
+ if(!cronProc||cronProc.state==="Z")return;
+ var tab=nodeAt("/usr/lib/crontab");
+ if(!tab||tab.type!=="f")return;
+ tab.content.split("\n").forEach(function(line){
+  line=line.trim();
+  if(!line||line[0]==="#")return;
+  var f=line.split(/\s+/);
+  if(f.length<6)return;
+  if(!cronField(f[0],now.getMinutes())||
+     !cronField(f[1],now.getHours())||
+     !cronField(f[2],now.getDate())||
+     !cronField(f[3],now.getMonth()+1)||
+     !cronField(f[4],now.getDay()))return;
+  var cmd=f.slice(5).join(" ");
+  var node;try{node=shParse(cmd);}catch(e){return;}
+  var p=mkProc({ppid:cronProc.pid,user:"root",uid:0,cmd:cmd,
+   node:node,bg:false,daemonChild:true,tty:"?",state:"S",
+   cwd:"/",remaining:Math.max(15,ioDelayForNode(node)),
+   ignore:{2:1,3:1}});
+  p.cronJob=true;
+  armProc(p);});}
+function schedTick(){
+ if(dead)return;
+ var run=runnableProcs(),now=Date.now();
+ var totalW=run.reduce(function(a,p){
+  return a+20/(20+Math.max(0,p.nice||0));},0);
+ run.forEach(function(p){
+  p.cpuMs+=100*(20/(20+Math.max(0,p.nice||0)))/Math.max(1,totalW);
+  p.lastRun=now;});
+ loadAvg=loadAvg*0.95+run.length*0.05;
+ swapper();
+ if(cronProc&&cronProc.state!=="Z")cronCheck(new Date());
+ if(updateProc&&updateProc.state!=="Z"&&now-lastUpdateAt>=30000){
+  lastUpdateAt=now;
+  disks.rk0.dirty=false;disks.rk1.dirty=false;}}
+function startScheduler(){
+ if(schedTimer)return;
+ schedTimer=setInterval(schedTick,100);}
+function startDaemon(name){
+ if(name==="cron"&&cronProc&&cronProc.state!=="Z")return cronProc;
+ if(name==="update"&&updateProc&&updateProc.state!=="Z")return updateProc;
+ var p=mkProc({ppid:1,user:"root",uid:0,cmd:name,daemon:true,
+  tty:"?",state:"S",cwd:"/",ignore:{1:1,2:1,3:1}});
+ if(name==="cron"){cronProc=p;lastCronMinute=-1;}
+ if(name==="update"){updateProc=p;lastUpdateAt=Date.now();}
+ return p;}
+function spawnGetty(){
+ if(gettyProc&&gettyProc.state!=="Z")return gettyProc;
+ gettyProc=mkProc({ppid:1,user:"root",uid:0,cmd:"getty",
+  daemon:true,tty:"co",state:"S",cwd:"/",ignore:{2:1,3:1}});
+ return gettyProc;}
+function spawnSh(user){
+ if(shProc&&shProc.state!=="Z")reapProc(shProc);
+ shProc=mkProc({pid:42,ppid:1,user:user,
+  uid:(users()[user]||{}).uid||0,cmd:"-sh",daemon:true,
+  tty:"co",state:"S",cwd:cwd,ignore:{2:1,3:1,20:1}});
+ return shProc;}
+function argvOf(node){
+ var argv=[];
+ node.words.forEach(function(w){argv=argv.concat(expandWordFields(w));});
+ return argv;}
+function yesArgv(node){
+ if(!node||node.kind!=="simple"||node.assigns.length)return null;
+ var argv=argvOf(node),un=unwrapCmd(argv);
+ if(!un||un.argv[0]!=="yes"||!binOk("yes"))return null;
+ if(un.nohup&&!binOk("nohup"))return null;
+ if(un.nice&&!binOk("nice"))return null;
+ return un;}
+function pipeHasYes(node){
+ return node&&node.kind==="pipe"&&node.stages.some(function(st){
+  return !!yesArgv(st);});}
+function cannotFork(size){
+ return aliveProcs().length>=NPROC||
+  totalProcBytes()+(size||16384)>MEM_USER+SWAP_SIZE;}
+
 var pendingLogout=false,fgDoneSeq=0,fgStatusValue=0;
 function sigNum(name){
  if(name===undefined||name===null)return null;
@@ -730,10 +915,19 @@ function dumpCore(p){
 }
 function finishProc(p,status,sig){
  if(p.state==="Z")return;
+ ensureProc(p);
  if(p.openNodes){p.openNodes.forEach(closeNode);p.openNodes=[];}
  if(p.timer){clearTimeout(p.timer);p.timer=null;}
- p.state="Z";p.status=status;p.sig=sig||0;
+ if(p.yesTimer){clearInterval(p.yesTimer);p.yesTimer=null;}
+ p.state="Z";p.status=status;p.sig=sig||0;p.resident=false;
  if(sig&&SIGCORE[sig])dumpCore(p);
+ if(p.daemon){
+  if(p===cronProc)cronProc=null;
+  if(p===updateProc)updateProc=null;
+  if(p===gettyProc)gettyProc=null;
+  if(p===shProc)shProc=null;
+  reapProc(p);return;}
+ if(p.pipeRef)p.pipeRef.stageDone(p);
  if(p===fgProc){
   fgProc=null;
   if(phase==="run")phase="shell";
@@ -742,7 +936,7 @@ function finishProc(p,status,sig){
   return;
  }
  pendingChld=true;
- queueNotice(p);
+ if(!p.daemonChild&&!p.suppressNotice)queueNotice(p);
  checkWaiters();
 }
 function armProc(p){
@@ -753,6 +947,8 @@ function armProc(p){
 }
 function runBgProc(p){
  if(p.state==="Z"||p.state==="T")return;
+ if(!p.resident){trySwapIn(p,function(){runBgProc(p);});return;}
+ p.state="R";p.lastRun=Date.now();
  var saved=saveShellState(),savedStatus=lastStatus,savedBg=bgPid;
  var seqBefore=fgDoneSeq;
  var out="",status=0,sentinel=null;
@@ -788,10 +984,26 @@ function runBgProc(p){
   if(pre2)print(pre2);
   finishProc(p,status,0);return;
  }
+ if(p.cronJob){
+  if(out){
+   var savedU=env.USER,savedO=curOwner;
+   env.USER="root";curOwner="root";
+   writeFile("/usr/spool/mail/root",
+    "From cron "+new Date().toDateString()+"\n"+out,true);
+   var spool=nodeAt("/usr/spool/mail");
+   if(spool&&spool.children.root){
+    spool.children.root.mode=0o600;
+    spool.children.root.owner="root";}
+   env.USER=savedU;curOwner=savedO;}
+  finishProc(p,status,0);reapProc(p);return;}
  if(out)print(out);
  finishProc(p,status,0);
 }
 function launchBg(node,ctx){
+ if(cannotFork(sizeForCmd(nodeCmdStr(node)))){
+  lastStatus=1;return "sh: cannot fork\n";}
+ if(yesArgv(node))return launchYesBg(node,ctx);
+ if(pipeHasYes(node))return launchPipeBg(node,ctx);
  var pid=nextPid++;
  var argv=simpleArgv(node);
  var un=argv?unwrapCmd(argv):null;
@@ -815,12 +1027,291 @@ function launchBg(node,ctx){
     hold(it.node||it);});else hold(n[k]);}});
  })(node);
  if(p.nohup)p.ignore[1]=1;
- procs.push(p);
+ ensureProc(p);procs.push(p);startScheduler();
  bgPid=String(pid);
- armProc(p);
+ armProc(p);swapper();
  lastStatus=0;
  return "["+p.jobNo+"] "+pid+"\n";
 }
+
+// ---- yes, and pipes that block. a V7 pipe holds 4096 bytes:
+// the writer sleeps when it is full, the reader wakes it by
+// draining, and a reader that closes early kills the writer
+// with SIGPIPE. yes is a real process here, not a print loop
+// in the shell: it has a pid, a size, cpu time, it can be
+// stopped, swapped, killed, and it fills disks for real.
+function yesChunk(line,bytes){
+ var n=Math.max(1,Math.floor(bytes/line.length));
+ return line.repeat(n);}
+function startYesProc(node,ctx,opts){
+ opts=opts||{};
+ var un=yesArgv(node);
+ var r=prepRedirs(node.redirs,ctx);
+ if(r.error){lastStatus=1;return{error:r.error};}
+ var line=((un.argv[1]!==undefined?un.argv[1]:"y")+"\n");
+ var p=mkProc({ppid:opts.ppid||42,user:env.USER,
+  uid:(users()[env.USER]||{}).uid||0,cmd:nodeCmdStr(node),
+  bg:!!opts.bg,jobNo:opts.jobNo||null,state:"R",nice:un.nice,
+  nohup:un.nohup,ignore:ignoredTraps(),cwd:cwd,kind:"yes",
+  tty:opts.bg?"co":"co",size:8192});
+ if(opts.bg){p.ignore[2]=1;p.ignore[3]=1;}
+ if(p.nohup)p.ignore[1]=1;
+ p.yesLine=line;
+ p.sink=opts.sink||null; // pipe buffer object, if piped
+ p.outFile=r.outFile?pathOf(r.outFile):null;
+ p.errFile=r.errFile?pathOf(r.errFile):null;
+ if(p.outFile){
+  var target=nodeAt(p.outFile);
+  if(target&&target.type==="f"){openNode(target);p.openNodes.push(target);}}
+ p.resume=function(){
+  if(p.yesTimer||p.state==="Z")return;
+  p.yesTimer=setInterval(function(){yesTick(p);},50);};
+ p.resume();
+ swapper();
+ return{proc:p};}
+function yesTick(p){
+ if(p.state==="Z"||p.state==="T")return;
+ if(!p.resident){p.state="R";return;} // swapped out: no cpu, no output
+ var scale=contention();
+ if(p.sink){ // into a pipe: block when the pipe is full
+  var room=PIPE_CAP-p.sink.buf.length;
+  if(p.sink.closed){
+   finishProc(p,128+13,13);return;}
+  if(room<p.yesLine.length){p.state="S";p.blocked=true;return;}
+  p.state="R";p.blocked=false;
+  var want=Math.min(room,Math.floor(8192/scale));
+  p.sink.buf+=yesChunk(p.yesLine,Math.max(p.yesLine.length,want));
+  p.sink.buf=p.sink.buf.slice(0,PIPE_CAP);
+  return;}
+ if(p.outFile==="/dev/null"){p.state="R";return;}
+ if(!p.outFile||p.outFile==="/dev/tty"||p.outFile==="/dev/tty0"||
+    p.outFile==="/dev/console"){
+  // to the tty at baud rate, like everything else
+  var chars=Math.max(p.yesLine.length,
+   Math.floor((ttyS.baud/10)*0.05/scale));
+  print(yesChunk(p.yesLine,chars));
+  if(out.children.length>1500){
+   for(var i=0;i<500&&out.children.length;i++)
+    out.removeChild(out.children[0]);}
+  scroll();return;}
+ // to a file: real writes, real ENOSPC, partial last chunk
+ var savedUser=env.USER,savedOwner=curOwner,savedCwd=cwd;
+ env.USER=p.user;curOwner=p.user;cwd=p.cwd;
+ var chunk=yesChunk(p.yesLine,Math.floor(32768/scale));
+ var w=writeFile(p.outFile,chunk,true);
+ env.USER=savedUser;curOwner=savedOwner;cwd=savedCwd;
+ if(w&&typeof w==="string"){
+  p.yesError=w;
+  if(p.bg)print(w);
+  finishProc(p,1,0);}}
+function launchYesBg(node,ctx){
+ var jobNo=allocJobNo();
+ var res=startYesProc(node,ctx,{bg:true,jobNo:jobNo});
+ if(res.error)return res.error;
+ bgPid=String(res.proc.pid);lastStatus=0;
+ return "["+jobNo+"] "+res.proc.pid+"\n";}
+// a pipeline with yes in it: every stage is a process, buffers
+// between them hold 4096 bytes, stages block and wake.
+function startPipeline(node,ctx,opts){
+ opts=opts||{};
+ var stages=node.stages,buffers=[],procs2=[],jobNo=opts.bg?allocJobNo():null;
+ var finalOut="",finalStatus=0,done=false;
+ var pipe={buffers:buffers,stages:procs2,
+  stageDone:function(p){
+   // a dead reader closes its input: the writer gets SIGPIPE
+   if(p.inBuf)p.inBuf.closed=true;
+   checkPipeDone();}};
+ function sinkWrite(text){
+  if(opts.outFile){
+   var w=writeFile(opts.outFile,text,true);
+   if(w&&typeof w==="string"&&!pipe.sinkError){
+    pipe.sinkError=w;closeAll(13);}}
+  else if(opts.ttyStream)print(text);
+  else finalOut+=text;}
+ function closeAll(sig){
+  procs2.forEach(function(p){
+   if(p.state!=="Z")finishProc(p,128+sig,sig);});}
+ function checkPipeDone(){
+  if(done)return;
+  if(procs2.every(function(p){return p.state==="Z";})){
+   done=true;
+   if(pipe.timer)clearInterval(pipe.timer);
+   var last=procs2[procs2.length-1];
+   finalStatus=last?last.status:0;
+   if(opts.cb)opts.cb(finalOut+(pipe.sinkError||""),finalStatus);
+   if(opts.bg)checkWaiters();
+   else procs2.forEach(function(p){reapProc(p);});}}
+ for(var i=0;i<stages.length-1;i++)
+  buffers.push({buf:"",closed:false,eof:false});
+ stages.forEach(function(st,idx){
+  var un=yesArgv(st);
+  var isLast=idx===stages.length-1;
+  if(un){
+   var res=startYesProc(st,ctx,{bg:!!opts.bg,jobNo:jobNo,
+    sink:isLast?null:buffers[idx]});
+   if(res.error){pipe.error=res.error;return;}
+   var yp=res.proc;yp.pipeRef=pipe;
+   yp.suppressNotice=!isLast;
+   procs2.push(yp);return;}
+  var argv=argvOf(st);
+  var un2=unwrapCmd(argv);
+  var base=un2?un2.argv[0].split("/").pop():"";
+  var p=mkProc({ppid:42,user:env.USER,
+   uid:(users()[env.USER]||{}).uid||0,cmd:nodeCmdStr(st),
+   bg:!!opts.bg,jobNo:jobNo,state:"S",nice:un2?un2.nice:0,
+   nohup:!!(un2&&un2.nohup),ignore:ignoredTraps(),cwd:cwd,
+   kind:"pipe-stage",size:sizeForCmd(base)});
+  if(opts.bg){p.ignore[2]=1;p.ignore[3]=1;}
+  p.pipeRef=pipe;p.suppressNotice=!isLast;
+  p.stageKind=base;p.stageArgv=un2?un2.argv:argv;
+  p.inBuf=idx>0?buffers[idx-1]:null;
+  p.outBuf=isLast?null:buffers[idx];
+  p.partial="";p.seen=0;p.count=[0,0,0];p.tailLines=[];
+  p.headN=10;
+  if(base==="head"||base==="tail"){
+   for(var hi=1;hi<p.stageArgv.length;hi++){
+    if(/^-\d+$/.test(p.stageArgv[hi]))p.headN=+p.stageArgv[hi].slice(1);
+    else if(p.stageArgv[hi]==="-n"&&p.stageArgv[hi+1])
+     p.headN=+p.stageArgv[++hi];}}
+  p.grepPat=base==="grep"?p.stageArgv.slice(1).filter(function(a){
+   return a[0]!=="-";})[0]||"":"";
+  p.grepInvert=p.stageArgv.some(function(a){
+   return a[0]==="-"&&a.indexOf("v")>=0;});
+  p.accum="";
+  procs2.push(p);});
+ if(pipe.error){
+  procs2.forEach(function(p){
+   if(p.state!=="Z")finishProc(p,1,0);});
+  return{error:pipe.error};}
+ // final stage redirections
+ var lastNode=stages[stages.length-1];
+ if(!yesArgv(lastNode)&&lastNode.redirs&&lastNode.redirs.length){
+  var r=prepRedirs(lastNode.redirs,ctx);
+  if(r.error){closeAll(9);return{error:r.error};}
+  if(r.outFile)opts.outFile=pathOf(r.outFile);}
+ if(opts.bg&&!opts.outFile)opts.ttyStream=true;
+ function emit(p,text){
+  if(!text)return;
+  if(p.outBuf){
+   if(p.outBuf.closed){finishProc(p,128+13,13);return;}
+   p.pendingOut=(p.pendingOut||"")+text;
+   flushPending(p);
+  }else sinkWrite(text);}
+ function flushPending(p){
+  if(!p.outBuf||!p.pendingOut)return;
+  if(p.outBuf.closed){finishProc(p,128+13,13);return;}
+  var room=PIPE_CAP-p.outBuf.buf.length;
+  if(room<=0)return;
+  p.outBuf.buf+=p.pendingOut.slice(0,room);
+  p.pendingOut=p.pendingOut.slice(room);}
+ function stageTick(p){
+  if(p.state==="Z"||p.state==="T")return;
+  if(p.kind==="yes")return; // yes ticks itself
+  if(!p.resident)return;
+  var inp=p.inBuf;
+  if(!inp){finishProc(p,0,0);return;}
+  if(p.outBuf&&p.outBuf.closed){
+   finishProc(p,128+13,13);return;}
+  flushPending(p);
+  if(p.pendingOut){p.state="S";p.blocked=true;return;}
+  if(p.outBuf&&p.outBuf.buf.length>=PIPE_CAP){
+   p.state="S";p.blocked=true;return;}
+  var data=inp.buf.slice(0,8192);
+  inp.buf=inp.buf.slice(data.length);
+  if(!data){
+   if(inp.eof&&p.pendingOut){p.state="S";return;}
+   if(inp.eof){
+    // end of file: finish up
+    if(p.stageKind==="wc"){
+     var wf=p.stageArgv.join("");
+     var show=[];
+     if(!/-[lwc]/.test(wf)||wf.indexOf("l")>=0)show.push(p.count[0]);
+     if(!/-[lwc]/.test(wf)||wf.indexOf("w")>=0)show.push(p.count[1]);
+     if(!/-[lwc]/.test(wf)||wf.indexOf("c")>=0)show.push(p.count[2]);
+     emit(p,show.join(" ")+"\n");}
+    else if(p.stageKind==="tail"){
+     emit(p,p.tailLines.join("\n")+
+      (p.tailLines.length?"\n":""));}
+    else if(p.stageKind==="head"){
+     if(p.partial&&p.seen<p.headN)emit(p,p.partial);}
+    else if(["cat","grep"].indexOf(p.stageKind)<0){
+     // a stage we cannot stream: run it on what arrived
+     var saved=saveShellState();
+     try{
+      var out2=execNode(p.node||stages[procs2.indexOf(p)],
+       {stdin:p.accum}).out;
+      emit(p,out2);}
+     catch(e){if(e&&e.sentinel)emit(p,e.sentinel);}
+     restoreShellState(saved);}
+    finishProc(p,p.stageKind==="grep"&&!p.seen?1:0,0);}
+   else p.state="S";
+   return;}
+  p.state="R";p.blocked=false;
+  var text=p.partial+data;
+  var lines=text.split("\n");
+  p.partial=lines.pop();
+  switch(p.stageKind){
+   case "head":{
+    var take=[];
+    for(var i=0;i<lines.length&&p.seen<p.headN;i++){
+     take.push(lines[i]);p.seen++;}
+    if(take.length)emit(p,take.join("\n")+"\n");
+    if(p.seen>=p.headN){
+     // reader closes: writer gets SIGPIPE
+     inp.closed=true;inp.buf="";
+     finishProc(p,0,0);}
+    break;}
+   case "wc":
+    p.count[0]+=lines.length;
+    p.count[1]+=lines.join(" ").trim()?
+     lines.join(" ").trim().split(/\s+/).length:0;
+    p.count[2]+=data.length;
+    break;
+   case "grep":{
+    var re=null;try{re=new RegExp(p.grepPat);}catch(e){}
+    var hits=lines.filter(function(l){
+     var m=re?re.test(l):l.indexOf(p.grepPat)>=0;
+     return p.grepInvert?!m:m;});
+    p.seen+=hits.length;
+    if(hits.length)emit(p,hits.join("\n")+"\n");
+    break;}
+   case "tail":
+    p.tailLines=p.tailLines.concat(lines).slice(-p.headN);
+    break;
+   case "cat":
+    emit(p,data);p.partial="";
+    // data may not end at a line boundary; cat does not care
+    break;
+   default:
+    p.accum+=data;
+    if(p.accum.length>262144){
+     inp.closed=true;inp.buf="";
+     var saved2=saveShellState();
+     try{
+      var out3=execNode(stages[procs2.indexOf(p)],
+       {stdin:p.accum}).out;
+      emit(p,out3);}
+     catch(e2){if(e2&&e2.sentinel)emit(p,e2.sentinel);}
+     restoreShellState(saved2);
+     finishProc(p,0,0);}
+  }}
+ pipe.timer=setInterval(function(){
+  // drain downstream first, then let writers fill
+  for(var i=procs2.length-1;i>=0;i--)stageTick(procs2[i]);
+  // eof propagates when a writer is gone and buffer drained
+  buffers.forEach(function(b,bi){
+   var writer=procs2[bi];
+   if(writer&&writer.state==="Z"&&!b.buf)b.eof=true;});
+  checkPipeDone();},30);
+ pipe.closeAll=closeAll;
+ swapper();
+ return{pipe:pipe,procs:procs2,jobNo:jobNo};}
+function launchPipeBg(node,ctx){
+ var res=startPipeline(node,ctx,{bg:true});
+ if(res.error)return res.error;
+ var last=res.procs[res.procs.length-1];
+ bgPid=String(last.pid);lastStatus=0;
+ return "["+res.jobNo+"] "+last.pid+"\n";}
 function checkWaiters(){
  if(!fgProc||fgProc.kind!=="wait")return;
  var targets=fgProc.waitPids?
@@ -875,6 +1366,7 @@ function deliverSignal(pid,sig){
  if(sig===20){ // STOP
   if(p.state!=="T"){
    if(p.timer){clearTimeout(p.timer);p.timer=null;}
+   if(p.yesTimer){clearInterval(p.yesTimer);p.yesTimer=null;}
    if(p.endsAt)p.remaining=Math.max(0,p.endsAt-Date.now());
    p.state="T";
    if(p.bg)queueNotice(p);
@@ -888,7 +1380,8 @@ function deliverSignal(pid,sig){
     var ps=p.pendingSig;p.pendingSig=0;
     return deliverSignal(pid,ps);
    }
-   if(p.bg)armProc(p);
+   if(p.kind==="yes"){p.state="R";if(p.resume)p.resume();}
+   else if(p.bg)armProc(p);
    else if(p===fgProc&&p.kind==="sleep")armFgSleep(p);
   }
   return{out:"",status:0};
@@ -924,6 +1417,14 @@ function fgInterrupt(sig){
  if(!fgProc)return;
  if(sig===2)print("^C");
  if(sig===3)print("^\\");
+ if(fgProc.pipeLeader){
+  if(traps[sig]==="")return;
+  var pipe=fgProc.pipeLeader;
+  if(traps[sig]){
+   var t=runTrapCmd(sig);
+   pipe.trapOut=t.out;pipe.trapStatus=t.status;}
+  pipe.closeAll(sig);
+  return;}
  deliverSignal(fgProc.pid,sig);
 }
 function hupJobs(){
@@ -938,13 +1439,16 @@ function hupJobs(){
  pendingNotices=[];
 }
 function psRows(){
- var rows=[{pid:1,ppid:0,user:"root",uid:0,state:"S",nice:0,tty:"?",
-  cmd:"init",bg:false}];
- if(phase==="shell"||phase==="run")
-  rows.push({pid:42,ppid:1,user:env.USER,uid:(users()[env.USER]||{}).uid||0,
-   state:"S",nice:0,tty:"co",cmd:"-sh",bg:false});
- procs.forEach(function(p){rows.push(p);});
- return rows;
+ var rows=[];
+ if(!initProc||initProc.state==="Z")
+  rows.push(ensureProc({pid:1,ppid:0,user:"root",uid:0,state:"S",
+   nice:0,tty:"?",cmd:"init",bg:false,daemon:true}));
+ if((phase==="shell"||phase==="run")&&(!shProc||shProc.state==="Z"))
+  rows.push(ensureProc({pid:42,ppid:1,user:env.USER,
+   uid:(users()[env.USER]||{}).uid||0,state:"S",nice:0,tty:"co",
+   cmd:"-sh",bg:false,daemon:true}));
+ procs.forEach(function(p){ensureProc(p);rows.push(p);});
+ return rows.sort(function(a,b){return a.pid-b.pid;});
 }
 // ---- waiting, 1979 style. an RK05 seeks in tens of ms and the
 // platter turns under the heads; a tape rewind takes seconds;
@@ -1137,7 +1641,55 @@ function execAsyncNode(node,ctx,cb){
     cb(applyRedirs(r,{out:o,status:st}).out);
    });
    return;}
+  case "pipe":{
+   if(pipeHasYes(node)){
+    if(cannotFork(16384)){lastStatus=1;cb("sh: cannot fork\n");return;}
+    var pres=startPipeline(node,ctx,{bg:false,
+     ttyStream:false,cb:function(out,status){
+      if(fgProc&&fgProc.pipeLeader){
+       var pipe=fgProc.pipeLeader;
+       fgProc=null;if(phase==="run")phase="shell";
+       lastStatus=pipe.trapOut?pipe.trapStatus:status;
+       fgDoneSeq++;fgStatusValue=lastStatus;
+       cb((pipe.trapOut||"")+out);return;}
+      lastStatus=status;cb(out);}});
+    if(pres.error){lastStatus=1;cb(pres.error);return;}
+    var lastStage=pres.procs[pres.procs.length-1];
+    fgProc={pid:lastStage.pid,pipeLeader:pres.pipe,kind:"pipe-leader"};
+    phase="run";setPrompt();
+    return;}
+   var pdelay=ioDelayForNode(node);
+   if(pdelay>=30){
+    ioWait(pdelay,nodeCmdStr(node),function(ok,done){
+     if(!ok){cb((done.trapOut||"")+"__INTR__");return;}
+     try{cb(execNode(node,ctx).out);}
+     catch(e){
+      if(e&&e.sentinel)cb(e.sentinel);
+      else if(e&&e.exitNow){lastStatus=e.status;cb(e.out||"");}
+      else if(e&&e.syntax){lastStatus=1;cb("syntax error\n");}
+      else if(e&&e.shFatal){lastStatus=1;cb(e.shFatal);}
+      else throw e;}
+    });
+    return;}
+   cb(execNode(node,ctx).out);
+   return;}
   case "simple":{
+   if(yesArgv(node)){
+    if(cannotFork(8192)){lastStatus=1;cb("sh: cannot fork\n");return;}
+    var yres=startYesProc(node,ctx,{bg:false});
+    if(yres.error){lastStatus=1;cb(yres.error);return;}
+    var yp=yres.proc;
+    fgProc=yp;phase="run";setPrompt();
+    yp.cb=function(done){
+     reapProc(done);
+     var msg="";
+     if(done.sig&&done.sig!==2&&!done.trapOut)
+      msg=(SIGWORD[done.sig]||"Terminated")+
+       (SIGCORE[done.sig]?" - core dumped":"")+"\n";
+     lastStatus=done.trapOut?done.trapStatus:done.status;
+     fgDoneSeq++;fgStatusValue=lastStatus;
+     cb((done.trapOut||"")+(done.yesError||"")+msg);};
+    return;}
    var argv=simpleArgv(node);
    if(argv&&!node.assigns.length){
     var un=unwrapCmd(argv);
@@ -1418,6 +1970,16 @@ function runOne(argv,stdin){
   if(rest().length)return usage("sl [-alFe]");
   return "__SL__"+flags();}
  case "sync":disks.rk0.dirty=false;disks.rk1.dirty=false;return "";
+ case "yes":{
+  // foreground, background and piped yes are real processes,
+  // handled before this. in a script or command substitution
+  // the shell runs synchronously, so one chunk stands in.
+  var yline=(args[0]!==undefined?args[0]:"y")+"\n";
+  return yline.repeat(Math.ceil(8192/yline.length));}
+ case "cron":case "update":{
+  if(args.length)return usage(cmd);
+  if(env.USER!=="root")return err("permission denied");
+  startDaemon(cmd);return "";}
  case "true":case "false":return "";
  case "echo":{
   var nl="\n";if(args[0]==="-n"){nl="";args=args.slice(1);}
@@ -1438,48 +2000,58 @@ function runOne(argv,stdin){
    else return usage("ps [-auxl]");
   }
   var rows=psRows();
-  rows.push({pid:nextPid,ppid:42,user:env.USER,
+  rows.push(ensureProc({pid:nextPid++,ppid:42,user:env.USER,
    uid:(users()[env.USER]||{}).uid||0,state:"R",nice:0,tty:"co",
-   cmd:"ps"+(args.length?" "+args.join(" "):""),bg:false});
+   cmd:"ps"+(args.length?" "+args.join(" "):""),bg:false,
+   cpuMs:5,startAt:Date.now()-200}));
   rows=rows.filter(function(r){
    if(pf.indexOf("x")>=0)return true;
    if(r.tty==="?")return false;
    if(pf.indexOf("a")>=0)return true;
    return r.pid===42||r.ppid===42;
   });
-  function statOf(r){return r.state+(r===fgProc?"+":"");}
+  function statOf(r){
+   return r.state+(r.resident===false&&r.state!=="Z"?"W":"")+
+    (r===fgProc?"+":"");}
+  function timeOf(r){
+   var sec=Math.floor((r.cpuMs||0)/1000);
+   return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");}
+  function cpuOf(r){
+   var elapsed=Math.max(1,Date.now()-(r.startAt||Date.now()));
+   return Math.min(99.9,(r.cpuMs||0)/elapsed*100).toFixed(1);}
   function cmdOf(r){return r.state==="Z"?r.cmd+" <defunct>":r.cmd;}
   var out="",narrow=termCols()<48;
   if(pf.indexOf("u")>=0&&narrow){
    out+="USER   PID TT STAT TIME COMMAND\n";
    rows.forEach(function(r){
     out+=String(r.user).padEnd(6)+" "+String(r.pid).padStart(4)+" "+
-     String(r.tty).padEnd(2)+" "+statOf(r).padEnd(4)+" 0:00 "+cmdOf(r)+"\n";});
+     String(r.tty).padEnd(2)+" "+statOf(r).padEnd(4)+" "+timeOf(r)+" "+cmdOf(r)+"\n";});
   }else if(pf.indexOf("u")>=0){
    out+="USER     PID %CPU  SZ TT STAT TIME COMMAND\n";
    rows.forEach(function(r){
     out+=String(r.user).padEnd(6)+" "+String(r.pid).padStart(4)+
-     "  0.0  128 "+String(r.tty).padEnd(2)+" "+
-     statOf(r).padEnd(4)+" 0:00 "+cmdOf(r)+"\n";});
+     " "+cpuOf(r).padStart(4)+" "+String(Math.round(r.size/1024)).padStart(4)+
+     " "+String(r.tty).padEnd(2)+" "+
+     statOf(r).padEnd(4)+" "+timeOf(r)+" "+cmdOf(r)+"\n";});
   }else if(pf.indexOf("l")>=0&&narrow){
    out+="S  UID  PID PPID NI TT TIME CMD\n";
    rows.forEach(function(r){
     out+=statOf(r).padEnd(2)+" "+String(r.uid).padStart(4)+" "+
      String(r.pid).padStart(4)+" "+String(r.ppid).padStart(4)+" "+
      String(r.nice||0).padStart(2)+" "+String(r.tty).padEnd(2)+
-     " 0:00 "+cmdOf(r)+"\n";});
+     " "+timeOf(r)+" "+cmdOf(r)+"\n";});
   }else if(pf.indexOf("l")>=0){
    out+="S   UID   PID  PPID PRI NI TTY  TIME CMD\n";
    rows.forEach(function(r){
     out+=statOf(r).padEnd(2)+" "+String(r.uid).padStart(5)+" "+
      String(r.pid).padStart(5)+" "+String(r.ppid).padStart(5)+" "+
      String(20+(r.nice||0)).padStart(3)+" "+String(r.nice||0).padStart(2)+
-     " "+String(r.tty).padEnd(3)+"  0:00 "+cmdOf(r)+"\n";});
+     " "+String(r.tty).padEnd(3)+" "+timeOf(r)+" "+cmdOf(r)+"\n";});
   }else{
    out+="  PID TTY TIME CMD\n";
    rows.forEach(function(r){
     out+=String(r.pid).padStart(5)+" "+String(r.tty).padEnd(3)+
-     " 0:00 "+cmdOf(r)+"\n";});
+     " "+timeOf(r)+" "+cmdOf(r)+"\n";});
   }
   return out;}
  case "df":{
@@ -6390,6 +6962,8 @@ function doLogout(){
  exported={HOME:1,PATH:1,USER:1,LOGNAME:1,SHELL:1,TERM:1,PWD:1};
  shFuncs={};shPos=[];shName="sh";xtrace=false;errexit=false;readonlyVars={};trap0=null;
  traps={};hupJobs();
+ if(shProc){reapProc(shProc);shProc=null;}
+ spawnGetty();
  phase="login";print("\n");setPrompt();focusTerm();
 }
 function submitLogin(){
@@ -6398,6 +6972,8 @@ function submitLogin(){
  if(!u){phase="wait";setPrompt();print("login incorrect");
   setTimeout(function(){phase="login";setPrompt();focusTerm();},1000);return;}
  env.USER=name;env.LOGNAME=name;curOwner=name;env.HOME=u.home;env.SHELL=u.shell;
+ if(gettyProc){reapProc(gettyProc);gettyProc=null;}
+ spawnSh(name);
  cwd=(nodeAt(u.home)&&nodeAt(u.home).type==="d")?pathOf(u.home):"/";oldcwd=cwd;env.PWD=cwd;
  phase="shell";
  var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
@@ -6435,6 +7011,10 @@ function submitBootDev(){
   env.USER="root";env.LOGNAME="root";curOwner="root";
   env.HOME="/";env.SHELL="/bin/sh";env.PWD="/";
   cwd="/";oldcwd="/";singleUser=true;phase="shell";
+  if(!initProc||initProc.state==="Z")
+   initProc=mkProc({pid:1,ppid:0,user:"root",uid:0,cmd:"init",
+    daemon:true,tty:"?",state:"S",cwd:"/",ignore:{1:1,2:1,3:1}});
+  spawnSh("root");startScheduler();
   setPrompt();focusTerm();
  },1200);
 }
@@ -6443,6 +7023,7 @@ function goMulti(){
  singleUser=false;buf="";contBuf="";phase="wait";setPrompt();
  var rc=nodeAt("/etc/rc");
  function toLogin(){
+  spawnGetty();
   phase="login";print("\n");setPrompt();focusTerm();}
  if(!rc||rc.type!=="f"){toLogin();return;}
  try{
@@ -6650,9 +7231,13 @@ window.__unixTest={exec:exec,startMore:startMore,moreKey:moreKey,
   files:moreState.files.length,msg:moreState.msg,
   searching:moreState.searching,suspended:!!moreState.suspended,
   prompt:morePromptText()}:null;},nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},isSingle:function(){return singleUser;},submitConsole:submitConsole,submitBootDev:submitBootDev,goMulti:goMulti,submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;},getTape:function(){return tape;},
- getProcs:function(){return procs.map(function(p){return{pid:p.pid,ppid:p.ppid,
-  user:p.user,cmd:p.cmd,state:p.state,jobNo:p.jobNo,nice:p.nice,
-  nohup:p.nohup,status:p.status,sig:p.sig,bg:p.bg};});},
+ getProcs:function(){return procs.map(function(p){ensureProc(p);
+  return{pid:p.pid,ppid:p.ppid,user:p.user,cmd:p.cmd,state:p.state,
+  jobNo:p.jobNo,nice:p.nice,nohup:p.nohup,status:p.status,sig:p.sig,
+  bg:p.bg,size:p.size,resident:p.resident,cpuMs:p.cpuMs};});},
+ cronCheck:cronCheck,
+ memInfo:function(){return{mem:MEM_USER,resident:residentBytes(),
+  total:totalProcBytes(),load:loadAvg};},
  fgInterrupt:fgInterrupt,execAsync:execAsyncTop,
  ioDelay:function(line){return ioDelayForNode(shParse(line));},access:access,
  flushNotices:flushNotices,getTraps:function(){return Object.assign({},traps);}};
