@@ -277,7 +277,7 @@ function promptStr(){
  if(telnet){
   if(telnet.stage==="login")return "login: ";
   if(telnet.stage==="pass")return "Password: ";
-  if(telnet.stage==="escape")return "telnet> ";
+  if(telnet.stage==="escape")return "> ";
   return "$ ";}
  return env.USER==="root"?"# ":"$ ";}
 function users(){var n=null;try{n=root.children.etc.children.passwd;}catch(e){}var o={};if(!n||n.type!=="f")return o;n.content.split("\n").forEach(function(l){if(!l)return;var f=l.split(":");o[f[0]]={name:f[0],uid:+f[2],gid:+f[3],gecos:f[4],home:f[5],shell:f[6]};});return o;}
@@ -503,7 +503,7 @@ var MAN={
  uucp:"UUCP(1)\n\nuucp [-m] file system!file\n\nCopy a file to another system.\nThe request is queued in\n/usr/spool/uucp; uucico makes the\ncall. A destination of ~/file is\nput in the public directory there.\n-m mails a note when it is sent.",
  uux:"UUX(1)\n\nuux system!command [arg ...]\n\nQueue a command for another system,\nwith the standard input as its\ninput. Mail is sent this way, as\nuux system!rmail user.",
  uustat:"UUSTAT(1)\n\nuustat [-k job]\n\nPrint the uucp queue: job, system,\nwhat is waiting, and why. -k kills\na job of your own.",
- uucico:"UUCICO(8)\n\nuucico [-r1]\n\nThe uucp daemon. It reads the\nqueue in /usr/spool/uucp and calls\nthe systems named in\n/usr/lib/uucp/L.sys, at the times\nthat file allows. A system that is\nnot in L.sys is not called; its\njobs wait in the queue.", telnet:"TELNET(1)\n\ntelnet host\n\nTalk to another system over\nthe network. The far system\nasks for a login name, as its\nown console would. The escape\ncharacter is ^]; at the telnet>\nprompt, close ends the call.\nA system that does not answer\nis not up, or the line is down.",
+ uucico:"UUCICO(8)\n\nuucico [-r1]\n\nThe uucp daemon. It reads the\nqueue in /usr/spool/uucp and calls\nthe systems named in\n/usr/lib/uucp/L.sys, at the times\nthat file allows. A system that is\nnot in L.sys is not called; its\njobs wait in the queue.", telnet:"TELNET(1)\n\ntelnet system\n\nCall another system on the\ntelephone line. It answers\nwith its own login, as a\nterminal there would see.\n^] escapes to telnet itself;\nclose there ends the call.\nNo answer means the system\nor the line is down.",
  passwd:"PASSWD(1)\n\npasswd [user]\n\nChange a password. A user may\nchange only his own; the super-user\nmay change any.",
  su:"SU(1)\n\nsu [-] [user]\n\nBecome another user. The default is\nthe super-user. With -, set HOME\nand change to that directory.",
  expr:"EXPR(1)\n\nexpr arg ...\n\nEvaluate the expression and print\nthe result. Operators + - * / %,\n= != < <= > >=, and the functions\nlength, substr, index and match.",
@@ -3675,7 +3675,7 @@ function runOne(argv,stdin){
   bad=badOpt("","telnet host");if(bad)return bad;
   if(args.length!==1)return usage("telnet host");
   if(!TELNET_HOSTS[args[0]])
-   return "telnet: "+args[0]+": unknown host\n";
+   return "telnet: "+args[0]+": no such system\n";
   return "__TELNET__"+args[0];
  case "ed":
   bad=badOpt("","ed [file]");if(bad)return bad;
@@ -10147,21 +10147,19 @@ function telnetPrint(text,done){
  },ms);}
 function startTelnet(host){
  var up=telnetUp.indexOf(host)>=0;
- print("Trying "+host+"...");
+ print(host+": calling");
  phase="wait";setPrompt();
  setTimeout(function(){
   if(!up){
-   print("telnet: connect: Connection timed out");
+   print(host+": no answer");
    lastStatus=1;phase="shell";setPrompt();focusTerm();return;}
   telnet={host:host,stage:"login",user:"",cwd:"/usr/guest",
    tries:0};
-  telnetPrint("Connected to "+host+".\n"+
-   "Escape character is '^]'.\n\n"+
-   TELNET_HOSTS[host].machine+" UNIX");
+  telnetPrint(TELNET_HOSTS[host].machine+" UNIX");
  },up?900+Math.random()*1500:3500);}
 function telnetClose(msg){
  telnet=null;ttyS.echo=true;
- print(msg||"Connection closed by foreign host.");
+ if(msg)print(msg);
  phase="shell";setPrompt();focusTerm();}
 function telnetShell(line){
  var h=TELNET_HOSTS[telnet.host];
@@ -10177,9 +10175,8 @@ function telnetShell(line){
   return "/"+o.join("/");}
  if(cmd==="exit"||cmd==="logout")return null;
  if(cmd==="pwd")return telnet.cwd+"\n";
- if(cmd==="whoami")return telnet.user+"\n";
- if(cmd==="uname")return h.machine+"\n";
- if(cmd==="date")return new Date().toString()+"\n";
+ if(cmd==="date"){var d=new Date(),days=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],mons=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],p2=function(x){return String(x).padStart(2,"0");};
+  return days[d.getDay()]+" "+mons[d.getMonth()]+" "+String(d.getDate()).padStart(2)+" "+p2(d.getHours())+":"+p2(d.getMinutes())+":"+p2(d.getSeconds())+" "+d.getFullYear()+"\n";}
  if(cmd==="echo")return parts.slice(1).join(" ")+"\n";
  if(cmd==="who")return telnet.user+"  tty0\n";
  if(cmd==="cd"){
@@ -10208,20 +10205,19 @@ function telnetCmd(line){
  var h=TELNET_HOSTS[telnet.host];
  if(telnet.stage==="escape"){
   var c=line.trim();
-  if(c==="close"||c==="quit"){telnetClose(
-   "Connection closed.");return;}
+  if(c==="close"||c==="quit"){telnetClose("call cleared");return;}
   if(c==="status"){
-   telnetPrint("Connected to "+telnet.host+".");return;}
+   telnetPrint(telnet.host);return;}
   if(c===""){
    telnet.stage=telnet.back||"shell";setPrompt();return;}
-  telnetPrint("?Invalid command");return;}
+  telnetPrint("?");return;}
  if(telnet.stage==="login"){
   var name=line.trim();
   if(h.users.indexOf(name)<0||name==="root"){
    telnet.tries++;
    telnetPrint("login incorrect",function(){
     if(telnet&&telnet.tries>=3)
-     telnetClose("Connection closed by foreign host.");});
+     telnetClose("call cleared");});
    return;}
   telnet.user=name;
   if(name==="guest"){
@@ -10233,12 +10229,12 @@ function telnetCmd(line){
   telnet.stage="login";telnet.user="";
   telnetPrint("login incorrect",function(){
    if(telnet&&telnet.tries>=3)
-    telnetClose("Connection closed by foreign host.");});
+    telnetClose("call cleared");});
   return;}
  var out=telnetShell(line);
  if(out===null){
   telnetPrint("",function(){
-   telnetClose("Connection closed by foreign host.");});
+   telnetClose("call cleared");});
   return;}
  if(out)telnetPrint(out.replace(/\n$/,""));
  else setPrompt();}
@@ -11057,7 +11053,7 @@ term.addEventListener("keydown",function(e){
    print(promptPrefix()+buf+"^C");buf="";setPrompt();return;}
   if(telnet&&code&&code===ttyS.eof&&!buf){
    print(promptPrefix()+"^D");
-   telnetClose("Connection closed by foreign host.");return;}
+   telnetClose("call cleared");return;}
   if(code&&code===ttyS.intr)shellIntr();
   else if(code&&code===ttyS.quit)shellQuit();
   else if(code&&ttyS.kill&&code===ttyS.kill)
