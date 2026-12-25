@@ -53,7 +53,7 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode===undefin
 function D(children,mode){return{type:"d",children:children||{},mode:mode===undefined?0o755:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt","yes","cron","update"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt","yes","cron","update","nm","size","strip","adb","ld","as"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
@@ -67,7 +67,7 @@ function freshFS(){return D({
  }),
  tmp:D({},0o1777),
  usr:D({
-  bin:bin(["ld","as","ar","nroff","troff","lint","yacc","lex"]),
+  bin:bin(["ar","nroff","troff","lint","yacc","lex"]),
   lib:D({"libc.a":F("!<arch>\n",0o644),crontab:F("# minute hour day month weekday command\n# cron reads this file every minute, as root.\n")}),
   man:D({man1:D({ls:F("LS(1)\n\nls - list contents of directory\n"),ed:F("ED(1)\n\ned - text editor\n")})}),
   spool:D({uucppublic:D({}),mail:D({})}),
@@ -486,6 +486,12 @@ var MAN={
  dump:"DUMP(8)\n\ndump [level]f archive file-system\n\nCopy a file system to tape. Level 0\nis a complete dump. The tape must\nbe online.\n  dump 0f /dev/mt0 /",
  restor:"RESTOR(8)\n\nrestor key archive\n\nRestore a file system from a dump\ntape. The key is r to restore, t to\nlist, x to extract named files, and\nf to name the archive. Restoring is\ndone into the current directory.",
  cc:"CC(1)\n\ncc [-c] [-S] [-E] [-O] [-o name]\n   file.c ... [-lm]\n\nC compiler. cc hello.c compiles and\nloads, leaving the result in a.out.\n-c compile only, leaving .o files.\n-S leave assembly language in .s\nfiles. -E run the preprocessor only.\n-O optimise. -o name the output.\n-lm search the mathematics library.",
+ as:"AS(1)\n\nas [-o name] file.s ...\n\nAssembler. The result is left in\nfile.o, a relocatable object.",
+ ld:"LD(1)\n\nld [-o name] file.o ... [-lm]\n\nLink editor. It combines objects\nand libraries into a.out.",
+ nm:"NM(1)\n\nnm [file ...]\n\nPrint the symbol table of an\nobject or executable file.",
+ size:"SIZE(1)\n\nsize [file ...]\n\nPrint the text, data and bss\nsizes of an object file.",
+ strip:"STRIP(1)\n\nstrip file ...\n\nRemove the symbol table from\nan object or executable file.",
+ adb:"ADB(1)\n\nadb [objfil [corfil]]\n\nDebugger. Requests are read from\nthe standard input. $r prints the\nregisters, $c a stack trace, $q\nquits. address?i disassembles,\naddress/o prints a word in octal.",
  fsck:"FSCK(8)\n\nfsck [-yn] [device]\n\nCheck a file system, phase by phase,\nand repair it. The default device\nis /dev/rk0. -y answer yes to every\nquestion. -n make no repairs. A\nfile system marked dirty is repaired\nand marked clean.",
  mkfs:"MKFS(8)\n\nmkfs device [blocks]\n\nMake a file system on a device, of\nthe given number of blocks. The\nroot device is mounted, and mkfs\nrefuses it.",
  umount:"UMOUNT(8)\n\numount device\numount directory\n\nUnmount a file system.",
@@ -1620,7 +1626,7 @@ function ioDelayForArgv(argv){
   case "sh":{
    var f=fileArgs()[0],n=f?nodeAt(f):null;
    d=seek+(n?Math.ceil(size(n)/512)*7+40:30);break;}
-  case "cc":{
+  case "cc":case "as":case "ld":{
    var bytes=fileArgs().reduce(function(a,x){
     var n=nodeAt(x);return a+(n?size(n):0);},0);
    d=380+Math.floor(bytes/18);break;}
@@ -3197,6 +3203,12 @@ function runOne(argv,stdin){
   if(shr.sentinel)return shr.sentinel;
   return (shr.out||"")+(shr.err||"");}
  case "cc":return runCc(args,stdin);
+ case "as":return runAs(args,stdin);
+ case "ld":return runLd(args,stdin);
+ case "nm":return runNm(args,stdin);
+ case "size":return runSize(args,stdin);
+ case "strip":return runStrip(args,stdin);
+ case "adb":return runAdb(args,stdin);
  case "crypt":{
   bad=badOpt("d","crypt [-d] key");if(bad){lastStatus=1;return bad;}
   var crest=rest();
@@ -3310,14 +3322,19 @@ function statusOf(res,cmd){
  if(/: not found|: permission denied|: cannot execute|: no such|: unknown option|: is a directory|: not a directory|: bad |: cannot|: unknown user|: offline|end of tape|read error|not a tar|not a dump|cannot append|not in archive|bad key|no entry|no entries|nothing saved|key required|bad date|unknown command|unknown key|no such process|bad signal|cannot trap|^usage:|^syntax error/.test(res))return 1;
  return 0;
 }
-// ---- cc, a small C compiler, 1979 style. it does not make real
-// pdp-11 code; a.out carries the program and the shell runs it.
-// the experience is the point: cc hello.c, ./a.out, errors and all.
+// ---- cc, a small C compiler, 1979 style. it makes real
+// pdp-11 code, as and ld link it, and the cpu below runs it.
 var CC_BUILTINS=["printf","fprintf","sprintf","puts","putchar","getchar",
  "scanf","gets","fgets","exit","abort","atoi","atol","atof","abs","labs",
  "strlen","strcpy","strncpy","strcat","strcmp","strncmp","strchr","strstr",
  "malloc","calloc","realloc","free","rand","srand","time",
- "isalpha","isdigit","isspace","isupper","islower","toupper","tolower"];
+ "isalpha","isdigit","isspace","isupper","islower","toupper","tolower",
+ "write","read","open","close","creat","lseek","dup","pipe","fork",
+ "wait","exec","exece","getpid","getuid","getgid","setuid","setgid",
+ "kill","signal","alarm","pause","nice","sync","umask","access",
+ "chmod","chown","chdir","link","unlink","stat","fstat","ioctl",
+ "stty","gtty","brk","sbrk","isatty","perror","sleep","errno",
+ "stdin","stdout","stderr","environ","_end","_etext","_edata"];
 var CC_MATH=["sqrt","sin","cos","tan","asin","acos","atan","exp","log",
  "log10","pow","floor","ceil","fabs","fmod","sinh","cosh","tanh"];
 var CC_HEADERS={"stdio.h":1,"stdlib.h":1,"string.h":1,"math.h":1,
@@ -3608,8 +3625,12 @@ function ccParser(toks,prog){
       p.expect(";");
      }
      p.expect("}");
-     var sz=fields.reduce(function(a,f){
-      return a+ccTypeSize(f.type)*(f.dims&&f.dims[0]?f.dims[0]:1);},0);
+     var sz=0;
+     fields.forEach(function(f){
+      var fsz=ccTypeSize(f.type)*(f.dims&&f.dims[0]?f.dims[0]:1);
+      var al=fsz===1?1:2;
+      sz=Math.ceil(sz/al)*al+fsz;});
+     sz=Math.ceil(sz/2)*2;
      if(structName)prog.structs[structName]={fields:fields,size:sz};
      else structName="anon"+Object.keys(prog.structs).length,
       prog.structs[structName]={fields:fields,size:sz};
@@ -4025,7 +4046,8 @@ function ccCheckProgram(prog,libs,link){
   ccWalk(f.body,function(n){
    if(n.k==="call"&&n.callee.k==="id"){
     var name=n.callee.name;
-    if(prog.funcs[name]||CC_BUILTINS.indexOf(name)>=0)return;
+    if(prog.funcs[name]||declared[name]||
+       CC_BUILTINS.indexOf(name)>=0)return;
     if(CC_MATH.indexOf(name)>=0){
      if(link&&libs.indexOf("m")<0&&undefinedSyms.indexOf(name)<0)
       undefinedSyms.push(name);
@@ -4044,675 +4066,3784 @@ function ccCheckProgram(prog,libs,link){
   undefinedSyms.push("main");
  return undefinedSyms;
 }
-// the a.out interpreter
-function ccScope(parent){return{vars:{},parent:parent||null};}
-function ccLookup(scope,name){
- for(var s=scope;s;s=s.parent)
-  if(Object.prototype.hasOwnProperty.call(s.vars,name))return s.vars[name];
+// ---- cc, as, ld and the machine. cc makes real pdp-11 code:
+// text in i-space, data in d-space, a.out magic 0411, split
+// 64k and 64k. the shell loads it and the cpu below runs it,
+// instruction by instruction, traps and all. od, nm, size,
+// strip and adb read the same bytes the cpu runs, so they
+// cannot disagree. a core file is the u-area and the image.
+// ---- the assembler. one pass, labels fixed up at the end.
+function pdpAsm(){
+ var a={words:[],labels:{},fix:[],reloc:[],lines:[],data:[],
+  dreloc:[],bss:0,syms:{},undef:{}};
+ a.here=function(){return a.words.length*2;};
+ a.label=function(name){a.labels[name]=a.here();
+  a.lines.push(name+":");};
+ a.sym=function(name,type,value){
+  a.syms[name]={name:name,type:type,value:value||0};};
+ a.raw=function(w,line){a.words.push(w&65535);
+  if(line)a.lines.push("\t"+line);return a.words.length-1;};
+ a.word=function(v,line){return a.raw(v,line||".word\t"+pdpOct(v));};
+ a.op=function(o){ // operand: mode, reg, extension word, text
+  return o;};
+ function ext(o){
+  if(!o||o.ext===undefined)return;
+  var at=a.words.length;
+  a.words.push(o.ext&65535);
+  if(o.sym)a.reloc.push({off:at*2,sym:o.sym,pcrel:!!o.pcrel});
+  if(o.label)a.fix.push({at:at,label:o.label,kind:o.pcrel?"pcrel":"abs"});
+ }
+ a.ins2=function(mn,opcode,src,dst){
+  a.raw(opcode|((src.mode&7)<<9)|((src.reg&7)<<6)|
+   ((dst.mode&7)<<3)|(dst.reg&7),mn+"\t"+src.s+","+dst.s);
+  ext(src);ext(dst);};
+ a.ins1=function(mn,opcode,dst){
+  a.raw(opcode|((dst.mode&7)<<3)|(dst.reg&7),mn+"\t"+dst.s);
+  ext(dst);};
+ a.branch=function(mn,opcode,label){
+  var inv={beq:"bne",bne:"beq",bge:"blt",blt:"bge",
+   bgt:"ble",ble:"bgt",bpl:"bmi",bmi:"bpl",bhi:"blos",
+   blos:"bhi",bvc:"bvs",bvs:"bvc",bcc:"bcs",bcs:"bcc",
+   blo:"bhis",bhis:"blo"};
+  var invOp={bne:0o001000,beq:0o001400,blt:0o002400,
+   bge:0o002000,ble:0o003400,bgt:0o003000,bmi:0o100400,
+   bpl:0o100000,blos:0o101400,bhi:0o101000,bvs:0o102400,
+   bvc:0o102000,bcs:0o103400,bcc:0o103000,
+   blo:0o103400,bhis:0o103000};
+  if(a.labels[label]!==undefined){
+   var off=((a.labels[label]-(a.words.length*2+2))/2)|0;
+   if(off>=-128&&off<=127){
+    var at=a.words.length;
+    a.raw(opcode,mn+"\t"+label);
+    a.fix.push({at:at,label:label,kind:"branch"});
+    return;}
+  }
+  if(mn==="br"){
+   a.ins1("jmp",0o000100,{mode:6,reg:7,ext:0,label:label,
+    pcrel:true,s:label});
+   a.lines[a.lines.length-1]="\tbr\t"+label;
+   return;}
+  // too far, or not known yet: invert and jump
+  a.raw(invOp[inv[mn]]|2,inv[mn]+"\t.+6");
+  a.ins1("jmp",0o000100,{mode:6,reg:7,ext:0,label:label,
+   pcrel:true,s:label});
+  a.lines[a.lines.length-2]="\t"+mn+"\t"+label;
+  a.lines.pop();
+ };
+ a.jsr=function(dst){ // jsr pc,dst
+  a.raw(0o004000|(7<<6)|((dst.mode&7)<<3)|(dst.reg&7),
+   "jsr\tpc,"+dst.s);ext(dst);};
+ a.rts=function(){a.raw(0o000207,"rts\tpc");};
+ a.trap=function(n,args,line){
+  a.raw(0o104400|(n&255),line||("sys\t"+n));
+  (args||[]).forEach(function(v){
+   var at=a.words.length;a.words.push(v&65535);
+   if(v&&v.sym)a.reloc.push({off:at*2,sym:v.sym,pcrel:false});
+   a.lines.push("\t.word\t"+(v&&v.sym?v.sym:pdpOct(v)));});};
+ a.dataAlign=function(){if(a.data.length%2)a.data.push(0);};
+ a.finish=function(){
+  a.fix.forEach(function(f){
+   var target=a.labels[f.label];
+   if(target===undefined)throw "as: "+f.label+" undefined";
+   if(f.kind==="branch"){
+    var off=((target-(f.at*2+2))/2)|0;
+    if(off<-128||off>127)throw "as: branch too far";
+    a.words[f.at]=(a.words[f.at]&0xff00)|(off&255);
+   }else if(f.kind==="pcrel"){
+    a.words[f.at]=(target-(f.at*2+2))&65535;
+   }else a.words[f.at]=target&65535;
+  });
+  var text=[];
+  a.words.forEach(function(w){text.push(w&255,(w>>8)&255);});
+  return{text:text,data:a.data,bss:a.bss,entry:0,
+   syms:Object.keys(a.syms).map(function(k){return a.syms[k];}),
+   treloc:a.reloc,dreloc:a.dreloc,asm:a.lines.join("\n")+"\n"};
+ };
+ return a;
+}
+function pdpOct(v){return (v&65535).toString(8);}
+function R(n){return{mode:0,reg:n,
+ s:n===6?"sp":n===7?"pc":"r"+n};}
+function IND(n){return{mode:1,reg:n,s:"("+(n===6?"sp":n===7?"pc":"r"+n)+")"};}
+function AUTO(n){return{mode:2,reg:n,s:"(r"+n+")+"};}
+function AUTOD(n){return{mode:3,reg:n,s:"@(r"+n+")+"};}
+function DEC(n){return{mode:4,reg:n,s:"-(r"+n+")"};}
+function DECD(n){return{mode:5,reg:n,s:"@-(r"+n+")"};}
+function IDX(off,n){return{mode:6,reg:n,ext:off&65535,
+ s:off+"(r"+n+")"};}
+function IDXD(off,n){return{mode:7,reg:n,ext:off&65535,
+ s:"@"+off+"(r"+n+")"};}
+function IMM(v){return{mode:2,reg:7,ext:v&65535,s:"$"+v};}
+function ABS(sym){return{mode:3,reg:7,ext:0,sym:sym,s:"*$"+sym};}
+function REL(sym){return{mode:6,reg:7,ext:0,sym:sym,pcrel:true,s:sym};}
+function RELD(sym){return{mode:7,reg:7,ext:0,sym:sym,pcrel:true,
+ s:"*"+sym};}
+var SP=R(6),PC=R(7);
+// a.out: 16 byte header, text, data, relocation if the flag
+// word is clear, then symbols, 12 bytes each: 8 name, type,
+// value. 0411 is split i/d, 0407 is a plain object.
+function aoutBytes(obj,exe){
+ var text=obj.text.slice(),data=obj.data.slice();
+ while(text.length%2)text.push(0);
+ while(data.length%2)data.push(0);
+ var syms=obj.syms||[];
+ var out=[];
+ function word(n){out.push(n&255,(n>>8)&255);}
+ word(exe?0o411:0o407);word(text.length);word(data.length);
+ word(obj.bss||0);word(syms.length*12);word(obj.entry||0);
+ word(0);word(exe?1:0);
+ out=out.concat(text).concat(data);
+ if(!exe){
+  function relocs(list){
+   var byOff={};
+   (list||[]).forEach(function(r){byOff[r.off]=r;});
+   var seg=list===obj.treloc?text:data;
+   for(var i=0;i<seg.length;i+=2){
+    var r=byOff[i],v=0;
+    if(r){
+     var si=syms.findIndex(function(s){return s.name===r.sym;});
+     v=((si<0?0:si)<<4)|0o10|(r.pcrel?1:0);
+    }
+    word(v);
+   }
+  }
+  relocs(obj.treloc);relocs(obj.dreloc);
+ }
+ syms.forEach(function(s){
+  var nm=s.name.slice(0,8);
+  for(var i=0;i<8;i++)out.push(i<nm.length?nm.charCodeAt(i):0);
+  var t={U:0o01,T:0o05,D:0o07,B:0o11,A:0o03,
+   t:0o04,d:0o06,b:0o10,C:0o11}[s.type];
+  if(t===undefined)t=0o05;
+  word(t);word(s.value||0);
+ });
+ var str="";
+ for(var j=0;j<out.length;j+=4096)
+  str+=String.fromCharCode.apply(null,out.slice(j,j+4096));
+ return str;
+}
+function aoutParse(content){
+ if(!content||content.length<16)return null;
+ function word(at){return (content.charCodeAt(at)&255)|
+  ((content.charCodeAt(at+1)&255)<<8);}
+ var magic=word(0);
+ if([0o407,0o410,0o411,0o405].indexOf(magic)<0)return null;
+ var textLen=word(2),dataLen=word(4),bss=word(6),
+  symLen=word(8),entry=word(10),flag=word(14);
+ if(16+textLen+dataLen>content.length)return null;
+ function bytes(at,len){var b=[];
+  for(var i=0;i<len;i++)b.push(content.charCodeAt(at+i)&255);
+  return b;}
+ var text=bytes(16,textLen),data=bytes(16+textLen,dataLen);
+ var at=16+textLen+dataLen,treloc=[],dreloc=[];
+ var symAt=at;
+ if(!flag){
+  symAt=at+textLen+dataLen;
+  function relocs(off,len,list){
+   for(var i=0;i<len;i+=2){
+    var v=word(off+i);
+    if(v)list.push({off:i,symIndex:v>>4,
+     seg:(v>>1)&7,pcrel:!!(v&1)});}}
+  relocs(at,textLen,treloc);
+  relocs(at+textLen,dataLen,dreloc);
+ }
+ var syms=[];
+ for(var s=0;s+12<=symLen&&symAt+s+12<=content.length;s+=12){
+  var name="";
+  for(var i=0;i<8;i++){
+   var c=content.charCodeAt(symAt+s+i)&255;
+   if(c)name+=String.fromCharCode(c);}
+  var typeWord=word(symAt+s+8);
+  var type={0o01:"U",0o05:"T",0o07:"D",0o11:"B",0o03:"A",
+   0o04:"t",0o06:"d",0o10:"b",0:"U"}[typeWord&0o37];
+  syms.push({name:name,type:type||"?",value:word(symAt+s+10),
+   typeWord:typeWord});
+ }
+ // name the relocation symbols now that the table is read
+ [treloc,dreloc].forEach(function(list){
+  list.forEach(function(r){
+   var sym=syms[r.symIndex];
+   r.sym=sym?sym.name:"";});});
+ return{magic:magic,text:text,data:data,bss:bss,entry:entry,
+  flag:flag,syms:syms,treloc:treloc,dreloc:dreloc};
+}
+function ccFileKind(content){
+ var o=aoutParse(content);
+ if(!o)return null;
+ return o.flag?"pdp-11 executable":"pdp-11 relocatable";
+}
+// ld: lay the objects out, text then data then bss, resolve
+// every name, patch every relocation. split i/d, so text
+// and data both start at zero in their own space.
+function ldLink(objects){
+ var text=[],data=[],bss=0,syms={},order=[],commons={};
+ var placed=objects.map(function(o){
+  var p={o:o,textAt:text.length,dataAt:data.length,bssAt:bss,
+   local:{}};
+  text=text.concat(o.text);data=data.concat(o.data);
+  bss+=o.bss||0;
+  if(text.length%2)text.push(0);
+  if(data.length%2)data.push(0);
+  return p;});
+ var bssBase=data.length;
+ placed.forEach(function(p){
+  p.o.syms.forEach(function(s){
+   var value=s.value;
+   if(s.type==="T"||s.type==="t")value+=p.textAt;
+   else if(s.type==="D"||s.type==="d")value+=p.dataAt;
+   else if(s.type==="B")value+=bssBase+p.bssAt;
+   else if(s.type==="b")value+=bssBase+p.bssAt;
+   if(s.type==="t"||s.type==="d"||s.type==="b"){
+    p.local[s.name]={name:s.name,type:s.type,
+     value:value&65535};
+    return;}
+   if(s.type==="C"){
+    if(!commons[s.name]||commons[s.name]<s.value)
+     commons[s.name]=s.value;
+    return;}
+   if(s.type==="U")return;
+   if(syms[s.name])
+    throw{ldErr:"ld: "+s.name+": multiply defined\n"};
+   syms[s.name]={name:s.name,type:s.type,value:value&65535};
+   order.push(s.name);
+  });});
+ // commons live after the bss the objects brought
+ Object.keys(commons).forEach(function(name){
+  if(syms[name])return;
+  syms[name]={name:name,type:"B",
+   value:(bssBase+bss)&65535};
+  order.push(name);
+  bss+=commons[name];
+ });
+ syms._etext={name:"_etext",type:"T",value:text.length&65535};
+ syms._edata={name:"_edata",type:"D",value:data.length&65535};
+ syms._end={name:"_end",type:"B",
+  value:(bssBase+bss)&65535};
+ order.push("_etext","_edata","_end");
+ var undef=[];
+ placed.forEach(function(p){
+  p.o.syms.forEach(function(s){
+   if(s.type==="U"&&!syms[s.name]&&!p.local[s.name]&&
+      undef.indexOf(s.name)<0)
+    undef.push(s.name);});});
+ if(undef.length)return{undef:undef};
+ function patch(seg,base,list,segAt,local){
+  (list||[]).forEach(function(r){
+   var sym=local[r.sym]||syms[r.sym];
+   if(!sym)return;
+   var at=base+r.off;
+   var cur=seg[at]|(seg[at+1]<<8);
+   var val=(cur+sym.value)&65535;
+   if(r.pcrel)val=(val-(segAt+r.off+2))&65535;
+   seg[at]=val&65535;seg[at]=val&255;
+   seg[at+1]=(val>>8)&255;
+  });}
+ placed.forEach(function(p){
+  patch(text,p.textAt,p.o.treloc,p.textAt,p.local);
+  patch(data,p.dataAt,p.o.dreloc,p.dataAt,p.local);});
+ if(text.length>65536||data.length+bss>65536)
+  throw{ldErr:"ld: out of memory\n"};
+ return{text:text,data:data,bss:bss,entry:0,
+  syms:order.map(function(n){return syms[n];})};
+}
+// ---- the compiler. values live in r0, long in r0/r1,
+// double in ac0, a struct by its address in r0. the stack
+// holds what an operation must not lose.
+var CC_SIG={
+ printf:{ret:"int",args:[{base:"char",ptr:1}],varargs:1},
+ fprintf:{ret:"int",args:["int",{base:"char",ptr:1}],varargs:1},
+ sprintf:{ret:"int",args:[{base:"char",ptr:1},{base:"char",ptr:1}],
+  varargs:1},
+ puts:{ret:"int",args:[{base:"char",ptr:1}]},
+ putchar:{ret:"int",args:["int"]},
+ getchar:{ret:"int",args:[]},
+ gets:{ret:{base:"char",ptr:1},args:[{base:"char",ptr:1}]},
+ fgets:{ret:{base:"char",ptr:1},
+  args:[{base:"char",ptr:1},"int","int"]},
+ scanf:{ret:"int",args:[{base:"char",ptr:1}],varargs:1},
+ exit:{ret:"void",args:["int"]},abort:{ret:"void",args:[]},
+ atoi:{ret:"int",args:[{base:"char",ptr:1}]},
+ atol:{ret:"long",args:[{base:"char",ptr:1}]},
+ atof:{ret:"double",args:[{base:"char",ptr:1}]},
+ abs:{ret:"int",args:["int"]},labs:{ret:"long",args:["long"]},
+ strlen:{ret:"int",args:[{base:"char",ptr:1}]},
+ strcpy:{ret:{base:"char",ptr:1},
+  args:[{base:"char",ptr:1},{base:"char",ptr:1}]},
+ strncpy:{ret:{base:"char",ptr:1},
+  args:[{base:"char",ptr:1},{base:"char",ptr:1},"int"]},
+ strcat:{ret:{base:"char",ptr:1},
+  args:[{base:"char",ptr:1},{base:"char",ptr:1}]},
+ strcmp:{ret:"int",args:[{base:"char",ptr:1},{base:"char",ptr:1}]},
+ strncmp:{ret:"int",
+  args:[{base:"char",ptr:1},{base:"char",ptr:1},"int"]},
+ strchr:{ret:{base:"char",ptr:1},args:[{base:"char",ptr:1},"int"]},
+ strstr:{ret:{base:"char",ptr:1},
+  args:[{base:"char",ptr:1},{base:"char",ptr:1}]},
+ malloc:{ret:{base:"char",ptr:1},args:["int"]},
+ calloc:{ret:{base:"char",ptr:1},args:["int","int"]},
+ realloc:{ret:{base:"char",ptr:1},args:[{base:"char",ptr:1},"int"]},
+ free:{ret:"void",args:[{base:"char",ptr:1}]},
+ rand:{ret:"int",args:[]},srand:{ret:"void",args:["int"]},
+ time:{ret:"long",args:[{base:"long",ptr:1}]},
+ isalpha:{ret:"int",args:["int"]},isdigit:{ret:"int",args:["int"]},
+ isspace:{ret:"int",args:["int"]},isupper:{ret:"int",args:["int"]},
+ islower:{ret:"int",args:["int"]},toupper:{ret:"int",args:["int"]},
+ tolower:{ret:"int",args:["int"]},
+ write:{ret:"int",args:["int",{base:"char",ptr:1},"int"]},
+ read:{ret:"int",args:["int",{base:"char",ptr:1},"int"]},
+ open:{ret:"int",args:[{base:"char",ptr:1},"int"]},
+ close:{ret:"int",args:["int"]},
+ creat:{ret:"int",args:[{base:"char",ptr:1},"int"]},
+ lseek:{ret:"long",args:["int","long","int"]},
+ dup:{ret:"int",args:["int"]},pipe:{ret:"int",args:[{base:"int",ptr:1}]},
+ fork:{ret:"int",args:[]},wait:{ret:"int",args:[{base:"int",ptr:1}]},
+ exec:{ret:"int",args:[{base:"char",ptr:1},{base:"char",ptr:2}]},
+ exece:{ret:"int",args:[{base:"char",ptr:1},{base:"char",ptr:2},
+  {base:"char",ptr:2}]},
+ getpid:{ret:"int",args:[]},getuid:{ret:"int",args:[]},
+ getgid:{ret:"int",args:[]},setuid:{ret:"int",args:["int"]},
+ setgid:{ret:"int",args:["int"]},
+ kill:{ret:"int",args:["int","int"]},
+ signal:{ret:"int",args:["int","int"]},
+ alarm:{ret:"int",args:["int"]},pause:{ret:"int",args:[]},
+ nice:{ret:"int",args:["int"]},sync:{ret:"void",args:[]},
+ umask:{ret:"int",args:["int"]},
+ access:{ret:"int",args:[{base:"char",ptr:1},"int"]},
+ chmod:{ret:"int",args:[{base:"char",ptr:1},"int"]},
+ chown:{ret:"int",args:[{base:"char",ptr:1},"int","int"]},
+ chdir:{ret:"int",args:[{base:"char",ptr:1}]},
+ link:{ret:"int",args:[{base:"char",ptr:1},{base:"char",ptr:1}]},
+ unlink:{ret:"int",args:[{base:"char",ptr:1}]},
+ stat:{ret:"int",args:[{base:"char",ptr:1},{base:"char",ptr:1}]},
+ fstat:{ret:"int",args:["int",{base:"char",ptr:1}]},
+ ioctl:{ret:"int",args:["int","int",{base:"char",ptr:1}]},
+ stty:{ret:"int",args:["int",{base:"char",ptr:1}]},
+ gtty:{ret:"int",args:["int",{base:"char",ptr:1}]},
+ brk:{ret:"int",args:[{base:"char",ptr:1}]},
+ sbrk:{ret:"int",args:["int"]},
+ isatty:{ret:"int",args:["int"]},
+ perror:{ret:"void",args:[{base:"char",ptr:1}]},
+ sleep:{ret:"int",args:["int"]}
+};
+CC_MATH.forEach(function(n){
+ CC_SIG[n]={ret:"double",
+  args:(n==="pow"||n==="fmod")?["double","double"]:["double"]};});
+function ccT(t){
+ if(!t)return{base:"int",ptr:0};
+ if(typeof t==="string")return{base:t,ptr:0};
+ return{base:t.base||"int",ptr:t.ptr||0,unsigned:!!t.unsigned,
+  structName:t.structName,size:t.size};
+}
+function ccStructDef(prog,type){
+ return prog.structs[type.structName]||{fields:[],size:0};}
+function ccLayout(prog,type,dims){
+ type=ccT(type);
+ var n=1;
+ (dims||[]).forEach(function(d){n*=d||0;});
+ if(dims&&dims.length)return ccLayout(prog,type,[])*n;
+ if(type.ptr)return 2;
+ switch(type.base){
+  case "char":return 1;
+  case "short":case "int":return 2;
+  case "long":case "float":return 4;
+  case "double":return 8;
+  case "void":return 0;
+  case "struct":{
+   var def=ccStructDef(prog,type),off=0;
+   def.fields.forEach(function(f){
+    var sz=ccLayout(prog,f.type,f.dims);
+    var al=sz===1?1:2;
+    off=Math.ceil(off/al)*al+sz;});
+   return Math.ceil(off/2)*2;}
+  default:return 2;
+ }
+}
+function ccField(prog,type,name){
+ var def=ccStructDef(prog,type),off=0;
+ for(var i=0;i<def.fields.length;i++){
+  var f=def.fields[i],sz=ccLayout(prog,f.type,f.dims);
+  var al=sz===1?1:2;
+  off=Math.ceil(off/al)*al;
+  if(f.name===name)return{off:off,type:ccT(f.type),dims:f.dims||[]};
+  off+=sz;
+ }
  return null;
 }
-function ccZeroValue(type,dims,prog){
- if(dims&&dims.length){
-  var n=dims[0]||0,arr=[];
-  for(var i=0;i<n;i++)
-   arr.push(dims.length>1?ccZeroValue(type,dims.slice(1),prog):
-    type.base==="struct"&&!type.ptr?ccZeroStruct(type,prog):0);
-  return{__ptr:1,arr:arr,off:0,et:type,isArray:true,len:n};
- }
- if(type.base==="struct"&&!type.ptr)return ccZeroStruct(type,prog);
- return 0;
+function ccCat(type){
+ type=ccT(type);
+ if(type.ptr)return "word";
+ if(type.base==="long")return "long";
+ if(type.base==="float"||type.base==="double")return "double";
+ if(type.base==="struct")return "struct";
+ if(type.base==="void")return "void";
+ return "word";
 }
-function ccZeroStruct(type,prog){
- var def=prog.structs[type.structName]||{fields:[]},fields={},types={};
- def.fields.forEach(function(f){
-  fields[f.name]=ccZeroValue(f.type,f.dims,prog);types[f.name]=f.type;});
- return{__struct:1,fields:fields,types:types};
+function ccPromote(type){
+ type=ccT(type);
+ if(type.ptr)return type;
+ if(type.base==="char"||type.base==="short")
+  return{base:"int",ptr:0,unsigned:type.unsigned};
+ if(type.base==="float")return{base:"double",ptr:0};
+ return type;
 }
-function ccInitValue(state,scope,decl){
- var type=decl.type,dims=decl.dims||[];
- if(decl.init&&decl.init.k==="str"&&dims.length){
-  var s=decl.init.v,arr=[];
-  for(var i=0;i<s.length;i++)arr.push(s.charCodeAt(i));
-  if(!dims[0]||arr.length<dims[0])arr.push(0);
-  while(dims[0]&&arr.length<dims[0])arr.push(0);
-  return{__ptr:1,arr:arr,off:0,et:type,isArray:true,len:arr.length};
+function ccCommon(a,b){
+ a=ccPromote(a);b=ccPromote(b);
+ if(ccCat(a)==="double"||ccCat(b)==="double")
+  return{base:"double",ptr:0};
+ if(ccCat(a)==="long"||ccCat(b)==="long")
+  return{base:"long",ptr:0,unsigned:a.unsigned||b.unsigned};
+ if(a.ptr)return a;
+ if(b.ptr)return b;
+ return{base:"int",ptr:0,unsigned:a.unsigned||b.unsigned};
+}
+function ccElem(type){
+ type=ccT(type);
+ return{base:type.base,ptr:Math.max(0,(type.ptr||0)-1),
+  unsigned:type.unsigned,structName:type.structName};}
+function ccPtrTo(type){
+ type=ccT(type);
+ return{base:type.base,ptr:(type.ptr||0)+1,
+  unsigned:type.unsigned,structName:type.structName};}
+// pdp-11 floating point: sign, excess-128 exponent, hidden
+// bit, fraction big-endian by words. 32 bit float, 64 double.
+function pdpFloatWords(v,double){
+ var words=double?4:2,out=[];
+ if(v===0||!isFinite(v)){
+  for(var i=0;i<words;i++)out.push(0);
+  return out;}
+ var sign=v<0?1:0;v=Math.abs(v);
+ var exp=Math.floor(Math.log2(v))+1; // 0.5 <= f < 1
+ if(exp<-128){for(var z=0;z<words;z++)out.push(0);return out;}
+ if(exp>127)exp=127;
+ var frac=v/Math.pow(2,exp);
+ var bits=double?55:23;
+ var scaled=Math.round(frac*Math.pow(2,bits+1));
+ if(scaled>=Math.pow(2,bits+1)){scaled/=2;exp++;}
+ var hidden=Math.pow(2,bits);
+ var f=scaled-hidden;
+ out.push((sign<<15)|(((exp+128)&255)<<7)|
+  Math.floor(f/Math.pow(2,bits-7)));
+ var rest=f%Math.pow(2,bits-7);
+ for(var w=1;w<words;w++){
+  var shift=bits-7-16*w;
+  out.push(shift>=0?Math.floor(rest/Math.pow(2,shift))&65535:
+   Math.floor(rest*Math.pow(2,-shift))&65535);
  }
- if(dims.length){
-  var v=ccZeroValue(type,dims,state.prog);
-  if(decl.init&&decl.init.k==="initlist"){
-   var items=decl.init.items;
-   if(!dims[0]){v.len=items.length;
-    while(v.arr.length<items.length)v.arr.push(0);}
-   items.forEach(function(it,i){
-    v.arr[i]=dims.length>1?
-     ccInitValue(state,scope,{type:type,dims:dims.slice(1),init:it}):
-     ccWrap(ccEval(state,scope,it),type);});
+ return out;
+}
+function pdpWordsFloat(words,double){
+ var w0=words[0]||0;
+ if(!w0)return 0;
+ var sign=w0&0x8000?-1:1,exp=((w0>>7)&255)-128;
+ var bits=double?55:23;
+ var f=Math.pow(2,bits)+(w0&127)*Math.pow(2,bits-7);
+ for(var i=1;i<words.length;i++){
+  var shift=bits-7-16*i;
+  f+=shift>=0?(words[i]||0)*Math.pow(2,shift):
+   (words[i]||0)/Math.pow(2,-shift);}
+ return sign*f/Math.pow(2,bits+1)*Math.pow(2,exp);
+}
+function ccGen(prog){
+ var g={prog:prog,a:pdpAsm(),strings:{},stringOrder:[],
+  globals:{},statics:{},labelN:0,func:null,scopes:[],
+  breaks:[],continues:[],switches:[],retLabel:null,
+  localSize:0,needLibc:{}};
+ g.label=function(p){return "L"+(++g.labelN)+(p||"");};
+ // data segment, built as bytes with relocations
+ g.dataWord=function(v,sym){
+  if(g.a.data.length%2)g.a.data.push(0);
+  var at=g.a.data.length;
+  g.a.data.push(v&255,(v>>8)&255);
+  if(sym)g.a.dreloc.push({off:at,sym:sym,pcrel:false});
+  return at;};
+ g.dataBytes=function(bytes){
+  var at=g.a.data.length;
+  bytes.forEach(function(b){g.a.data.push(b&255);});
+  return at;};
+ g.dataAlign=function(){if(g.a.data.length%2)g.a.data.push(0);};
+ g.stringSym=function(s){
+  if(g.strings[s])return g.strings[s];
+  var sym="Lstr"+(++g.labelN);
+  g.strings[s]=sym;g.stringOrder.push([sym,s]);
+  return sym;};
+ g.emitStrings=function(){
+  if(g.stringOrder.length)g.a.lines.push("\t.data");
+  g.stringOrder.forEach(function(pair){
+   g.dataAlign();
+   var at=g.a.data.length;
+   for(var i=0;i<pair[1].length;i++)
+    g.a.data.push(pair[1].charCodeAt(i)&255);
+   g.a.data.push(0);
+   g.a.sym(pair[0],"D",at);
+   g.a.lines.push(pair[0]+":\t<"+pair[1]
+    .replace(/\\/g,"\\\\").replace(/\n/g,"\\n")
+    .replace(/\t/g,"\\t")+">\n\t.byte\t0\n\t.even");
+  });};
+ // constant value of an initializer, or null. addresses of
+ // globals and strings come back as {sym,add}.
+ g.constVal=function(node){
+  if(!node)return null;
+  switch(node.k){
+   case "num":return{v:node.v,float:node.float,long:node.long};
+   case "str":return{sym:g.stringSym(node.v),add:0};
+   case "paren":return g.constVal(node.expr);
+   case "id":{
+    if(prog.enums[node.name]!==undefined)
+     return{v:prog.enums[node.name]};
+    if(g.globals[node.name]||prog.funcs[node.name]||
+       CC_SIG[node.name])
+     return{sym:"_"+node.name,add:0};
+    return null;}
+   case "unary":{
+    if(node.op==="&")return g.constVal(node.expr);
+    var v=g.constVal(node.expr);
+    if(!v||v.sym)return null;
+    return{v:node.op==="-"?-v.v:node.op==="!"?(v.v?0:1):
+     node.op==="~"?~v.v:v.v};}
+   case "cast":return g.constVal(node.expr);
+   case "binary":{
+    var l=g.constVal(node.l),r=g.constVal(node.r);
+    if(!l||!r)return null;
+    if(l.sym&&!r.sym&&(node.op==="+"||node.op==="-"))
+     return{sym:l.sym,add:l.add+(node.op==="+"?r.v:-r.v)};
+    if(l.sym||r.sym)return null;
+    var a=l.v,b=r.v;
+    switch(node.op){
+     case "+":return{v:a+b};case "-":return{v:a-b};
+     case "*":return{v:a*b};
+     case "/":return{v:b?Math.trunc(a/b):0};
+     case "%":return{v:b?a%b:0};
+     case "<<":return{v:a<<b};case ">>":return{v:a>>b};
+     case "&":return{v:a&b};case "|":return{v:a|b};
+     case "^":return{v:a^b};
+     case "==":return{v:a===b?1:0};case "!=":return{v:a!==b?1:0};
+     case "<":return{v:a<b?1:0};case ">":return{v:a>b?1:0};
+     case "<=":return{v:a<=b?1:0};case ">=":return{v:a>=b?1:0};
+    }return null;}
+   case "sizeof":return{v:node.type?
+    ccLayout(prog,node.type,node.dims):2};
   }
-  return v;
- }
- if(decl.init){
-  if(decl.init.k==="initlist"){
-   if(type.base==="struct"&&!type.ptr){
-    var sv=ccZeroStruct(type,state.prog);
-    var def=state.prog.structs[type.structName]||{fields:[]};
-    decl.init.items.forEach(function(it,i){
-     var f=def.fields[i];if(!f)return;
-     sv.fields[f.name]=ccInitValue(state,scope,
-      {type:f.type,dims:f.dims,init:it});});
-    return sv;
+  return null;
+ };
+ // lay out one global or static in data or bss
+ g.allocData=function(sym,type,dims,init,global){
+  type=ccT(type);dims=dims||[];
+  var size=ccLayout(prog,type,dims);
+  if(init&&init.k==="str"&&dims.length&&!dims[0]){
+   dims=[init.v.length+1];size=dims[0];}
+  if(init&&init.k==="initlist"&&dims.length&&!dims[0]){
+   dims=[init.items.length];
+   size=ccLayout(prog,type,dims);}
+  if(!init){
+   if(global){
+    // a common symbol: ld lays it out, merging duplicates
+    g.a.sym(sym,"C",Math.ceil(size/2)*2);
+    g.a.lines.push("\t.comm\t"+sym+","+Math.ceil(size/2)*2);
+    return{sym:sym,type:type,dims:dims,size:size};
    }
-   return ccWrap(ccEval(state,scope,decl.init.items[0]),type);
+   var bat=g.a.bss;
+   g.a.bss+=Math.ceil(size/2)*2;
+   g.a.sym(sym,"b",bat);
+   return{sym:sym,type:type,dims:dims,size:size};
   }
-  var val=ccEval(state,scope,decl.init);
-  return ccIsPtr(val)||(val&&val.__struct)?val:ccWrap(val,type);
- }
- return ccZeroValue(type,dims,state.prog);
+  g.dataAlign();
+  var at=g.a.data.length;
+  g.a.sym(sym,global?"D":"d",at);
+  g.a.lines.push((global?"\t.globl\t"+sym+"\n":"")+sym+":");
+  var end=at+size;
+  g.initData(type,dims,init);
+  while(g.a.data.length<end)g.a.data.push(0);
+  g.dataAlign();
+  return{sym:sym,type:type,dims:dims,size:size};
+ };
+ g.initData=function(type,dims,init){
+  type=ccT(type);dims=dims||[];
+  if(dims.length){
+   if(init&&init.k==="str"){
+    for(var i=0;i<dims[0];i++)
+     g.a.data.push(i<init.v.length?init.v.charCodeAt(i)&255:0);
+    return;}
+   var items=init&&init.k==="initlist"?init.items:[];
+   for(var j=0;j<dims[0];j++)
+    g.initData(type,dims.slice(1),items[j]||null);
+   return;}
+  if(type.base==="struct"&&!type.ptr){
+   var def=ccStructDef(prog,type);
+   var items2=init&&init.k==="initlist"?init.items:[];
+   var start=g.a.data.length;
+   def.fields.forEach(function(f,i){
+    var field=ccField(prog,type,f.name);
+    while(g.a.data.length<start+field.off)g.a.data.push(0);
+    g.initData(f.type,f.dims,items2[i]||null);});
+   while(g.a.data.length<start+ccLayout(prog,type,[]))
+    g.a.data.push(0);
+   return;}
+  var size=ccLayout(prog,type,[]);
+  var cv=init?g.constVal(init):null;
+  if(type.base==="double"&&!type.ptr||
+     type.base==="float"&&!type.ptr){
+   var words=pdpFloatWords(cv?cv.v||0:0,type.base==="double");
+   words.forEach(function(w){g.dataWord(w);});
+   return;}
+  if(size===1){
+   g.a.data.push(cv?(cv.v||0)&255:0);return;}
+  if(size===2){
+   if(cv&&cv.sym)g.dataWord(cv.add||0,cv.sym);
+   else g.dataWord(cv?cv.v||0:0);
+   return;}
+  if(size===4){ // long: high word first
+   var v=cv?cv.v||0:0;
+   g.dataWord((v>>16)&65535);g.dataWord(v&65535);
+   return;}
+  for(var k=0;k<size;k++)g.a.data.push(0);
+ };
+ // scopes of locals: name -> {off,type,dims,staticSym}
+ g.pushScope=function(){g.scopes.push({});};
+ g.popScope=function(){g.scopes.pop();};
+ g.lookup=function(name){
+  for(var i=g.scopes.length-1;i>=0;i--)
+   if(g.scopes[i][name])return g.scopes[i][name];
+  return null;};
+ // instruction shorthands
+ var a=g.a;
+ g.mov=function(s,d){a.ins2("mov",0o010000,s,d);};
+ g.movb=function(s,d){a.ins2("movb",0o110000,s,d);};
+ g.add=function(s,d){a.ins2("add",0o060000,s,d);};
+ g.sub=function(s,d){a.ins2("sub",0o160000,s,d);};
+ g.cmp=function(s,d){a.ins2("cmp",0o020000,s,d);};
+ g.tst=function(d){a.ins1("tst",0o005700,d);};
+ g.clr=function(d){a.ins1("clr",0o005000,d);};
+ g.pushAcc=function(type){
+  var cat=ccCat(ccPromote(type));
+  if(cat==="double"){
+   a.ins1("std",0o174000,DEC(6)); // ac0 -> -(sp), 8 bytes
+  }else if(cat==="long"){
+   g.mov(R(0),DEC(6));g.mov(R(1),DEC(6));
+  }else if(cat==="struct"){
+   // r0 is the address; copy the words onto the stack
+   var size=ccLayout(prog,type,[]);
+   g.mov(R(0),R(2));
+   g.sub(IMM(Math.ceil(size/2)*2),SP);
+   g.mov(SP,R(3));
+   for(var i=0;i<size;i+=2){
+    g.mov(AUTO(2),AUTO(3));}
+  }else g.mov(R(0),DEC(6));
+ };
+ // pop into the second place: r1, r2/r3, ac1
+ g.popSecond=function(type){
+  var cat=ccCat(ccPromote(type));
+  if(cat==="double")a.raw(0o172400|(1<<6)|0o26,"ldd\t(sp)+,ac1");
+  else if(cat==="long"){g.mov(AUTO(6),R(3));g.mov(AUTO(6),R(2));}
+  else g.mov(AUTO(6),R(1));
+ };
+ g.popAcc=function(type){
+  var cat=ccCat(ccPromote(type));
+  if(cat==="double")a.raw(0o172400|0o26,"ldd\t(sp)+,ac0");
+  else if(cat==="long"){g.mov(AUTO(6),R(1));g.mov(AUTO(6),R(0));}
+  else g.mov(AUTO(6),R(0));
+ };
+ // load from address in r0, by type. char sign extends.
+ g.load=function(type){
+  type=ccT(type);
+  if(type.ptr){g.mov(IND(0),R(0));return;}
+  if(type.base==="struct"){return;} // address is value
+  switch(type.base){
+   case "char":
+    g.movb(IND(0),R(0));
+    if(type.unsigned)
+     a.ins2("bic",0o040000,IMM(0o177400),R(0));
+    // movb sign extends into the register already
+    break;
+   case "short":case "int":g.mov(IND(0),R(0));break;
+   case "long":
+    g.mov(IND(0),R(1));g.mov(IDX(2,0),R(0));break;
+   case "float":
+    a.raw(0o170001,"setf");
+    a.raw(0o172400|0o10,"ldf\t(r0),ac0");
+    a.raw(0o170011,"setd");break;
+   case "double":
+    a.raw(0o172400|0o10,"ldd\t(r0),ac0");break;
+   default:g.mov(IND(0),R(0));
+  }
+ };
+ // store accumulator to address in r1, value kept
+ g.store=function(type){
+  type=ccT(type);
+  if(type.base==="struct"&&!type.ptr){
+   var size=ccLayout(prog,type,[]);
+   g.mov(R(0),R(2));g.mov(R(1),R(3));
+   for(var i=0;i<size;i+=2)g.mov(AUTO(2),AUTO(3));
+   g.mov(R(1),R(0));return;}
+  if(type.ptr){g.mov(R(0),IND(1));return;}
+  switch(type.base){
+   case "char":g.movb(R(0),IND(1));break;
+   case "long":g.mov(R(1),IND(2));g.mov(R(0),IDX(2,2));break;
+   case "float":
+    a.raw(0o170001,"setf");
+    a.raw(0o174000|0o11,"stf\tac0,(r1)");
+    a.raw(0o170011,"setd");break;
+   case "double":a.raw(0o174000|0o11,"std\tac0,(r1)");break;
+   default:g.mov(R(0),IND(1));
+  }
+ };
+ // convert accumulator from one type to another
+ g.convert=function(from,to){
+  from=ccPromote(from);to=ccT(to);
+  if(ccCat(to)==="struct"||ccCat(from)==="struct")return;
+  var fc=ccCat(from),tc=ccCat(to);
+  if(fc===tc){
+   if(tc==="word"&&to.base==="char"&&!to.ptr){
+    // keep the byte, sign or zero extend back for the value
+    if(to.unsigned){
+     a.ins2("bic",0o040000,IMM(0o177400),R(0));
+    }else{
+     g.movb(R(0),R(0));}}
+   return;}
+  if(fc==="word"&&tc==="long"){
+   if(from.unsigned||from.ptr)g.clr(R(1));
+   else{g.mov(R(0),R(1));
+    a.raw(0o072000|(1<<6)|0o27,"ash\t$-15,r1");a.raw(65521);}
+   return;}
+  if(fc==="long"&&tc==="word")return; // low word is in r0
+  if(tc==="double"){
+   if(fc==="word"){
+    // sign extend into a long on the stack, convert that.
+    // push low, then high: high sits first in memory.
+    g.mov(R(0),DEC(6));
+    if(from.unsigned||from.ptr)g.clr(DEC(6));
+    else{g.mov(R(0),R(1));
+     a.raw(0o072000|(1<<6)|0o27,"ash\t$-15,r1");a.raw(65521);
+     g.mov(R(1),DEC(6));}
+    a.raw(0o177000|0o26,"ldcid\t(sp)+,ac0");
+    return;}
+   if(fc==="long"){
+    g.mov(R(0),DEC(6));g.mov(R(1),DEC(6));
+    a.raw(0o177000|0o26,"ldcld\t(sp)+,ac0");
+    return;}
+  }
+  if(fc==="double"){
+   if(tc==="word"||tc==="long"){
+    a.raw(0o175400|0o46,"stcdl\tac0,-(sp)");
+    g.mov(AUTO(6),R(1));g.mov(AUTO(6),R(0));
+    // stcdl wrote high first; r1 high, r0 low after the pops
+    return;}
+  }
+ };
+ return g;
 }
-function ccRef(state,scope,node){
- if(node.k==="paren")return ccRef(state,scope,node.expr);
+// the type of an expression, without emitting code
+function ccTypeOf(g,node){
+ var prog=g.prog;
+ if(!node)return{base:"int",ptr:0};
+ switch(node.k){
+  case "num":return node.float?{base:"double",ptr:0}:
+   (node.long||node.v>32767||node.v<-32768)?
+   {base:"long",ptr:0}:{base:"int",ptr:0};
+  case "str":return{base:"char",ptr:1};
+  case "id":{
+   var local=g.lookup(node.name);
+   if(local)return local.dims&&local.dims.length?
+    ccPtrTo(local.type):local.type;
+   var glob=g.globals[node.name];
+   if(glob)return glob.dims&&glob.dims.length?
+    ccPtrTo(glob.type):glob.type;
+   if(node.name==="stdin"||node.name==="stdout"||
+      node.name==="stderr")return{base:"int",ptr:0};
+   if(node.name==="environ")return{base:"char",ptr:2};
+   if(prog.enums[node.name]!==undefined)return{base:"int",ptr:0};
+   return{base:"int",ptr:1};} // a function
+  case "paren":return ccTypeOf(g,node.expr);
+  case "comma":return ccTypeOf(g,node.r);
+  case "ternary":return ccCommon(ccTypeOf(g,node.then),
+   ccTypeOf(g,node.els));
+  case "cast":return ccT(node.type);
+  case "sizeof":return{base:"int",ptr:0};
+  case "unary":{
+   if(node.op==="&"){
+    var t=ccTypeOf(g,node.expr);
+    if(node.expr.k==="id"){
+     var l=g.lookup(node.expr.name),gl=g.globals[node.expr.name];
+     if(l&&l.dims&&l.dims.length)return ccPtrTo(ccPtrTo(l.type));
+     if(gl&&gl.dims&&gl.dims.length)return ccPtrTo(ccPtrTo(gl.type));
+    }
+    return ccPtrTo(t);}
+   if(node.op==="*")return ccElem(ccTypeOf(g,node.expr));
+   if(node.op==="!"||node.op==="~")return{base:"int",ptr:0};
+   return ccPromote(ccTypeOf(g,node.expr));}
+  case "postfix":return ccPromote(ccTypeOf(g,node.expr));
+  case "index":return ccElem(ccTypeOf(g,node.base));
+  case "member":{
+   var bt=ccTypeOf(g,node.base);
+   var st=node.arrow?ccElem(bt):bt;
+   var f=ccField(prog,st,node.name);
+   if(!f)return{base:"int",ptr:0};
+   return f.dims.length?ccPtrTo(f.type):f.type;}
+  case "assign":return ccTypeOf(g,node.l);
+  case "binary":{
+   if(["&&","||","==","!=","<","<=",">",">="].indexOf(node.op)>=0)
+    return{base:"int",ptr:0};
+   var lt=ccTypeOf(g,node.l),rt=ccTypeOf(g,node.r);
+   if((node.op==="+"||node.op==="-")&&lt.ptr&&!rt.ptr)return lt;
+   if(node.op==="+"&&rt.ptr&&!lt.ptr)return rt;
+   if(node.op==="-"&&lt.ptr&&rt.ptr)return{base:"int",ptr:0};
+   return ccCommon(lt,rt);}
+  case "call":{
+   if(node.callee.k==="id"){
+    var name=node.callee.name;
+    if(prog.funcs[name])return ccT(prog.funcs[name].retType);
+    if(CC_SIG[name])return ccT(CC_SIG[name].ret);
+    if(prog.protos[name])return ccT(prog.protos[name].type);
+   }
+   return{base:"int",ptr:0};}
+ }
+ return{base:"int",ptr:0};
+}
+// address of an lvalue into r0. returns its type and dims.
+function ccAddr(g,node){
+ var a=g.a,prog=g.prog;
+ if(node.k==="paren")return ccAddr(g,node.expr);
  if(node.k==="id"){
-  var entry=ccLookup(scope,node.name);
-  if(!entry)throw ccErr(node.file,node.line,node.name+" undefined");
-  return{type:entry.type,
-   get:function(){return entry.v;},
-   set:function(v){entry.v=ccIsPtr(v)||(v&&v.__struct)?v:
-    ccWrap(v,entry.type);}};
+  var local=g.lookup(node.name);
+  if(local){
+   if(local.staticSym){
+    g.mov(IMM(0),R(0));
+    a.reloc.push({off:(a.words.length-1)*2,sym:local.staticSym,
+     pcrel:false});
+    a.lines[a.lines.length-1]="\tmov\t$"+local.staticSym+",r0";
+   }else{
+    g.mov(R(5),R(0));
+    if(local.off>0)g.add(IMM(local.off),R(0));
+    else if(local.off<0)g.sub(IMM(-local.off),R(0));
+   }
+   return{type:local.type,dims:local.dims||[]};}
+  if(node.name==="_end"||node.name==="_etext"||
+     node.name==="_edata"){
+   g.mov(IMM(0),R(0));
+   a.reloc.push({off:(a.words.length-1)*2,sym:node.name,
+    pcrel:false});
+   a.lines[a.lines.length-1]="\tmov\t$"+node.name+",r0";
+   return{type:{base:"int",ptr:0},dims:[]};}
+  var glob=g.globals[node.name];
+  if(glob){
+   g.mov(IMM(0),R(0));
+   a.reloc.push({off:(a.words.length-1)*2,sym:"_"+node.name,
+    pcrel:false});
+   a.lines[a.lines.length-1]="\tmov\t$_"+node.name+",r0";
+   return{type:glob.type,dims:glob.dims||[]};}
+  throw ccErr(node.file,node.line,node.name+" undefined");
  }
  if(node.k==="unary"&&node.op==="*"){
-  var p=ccEval(state,scope,node.expr);
-  return ccPtrRef(state,p,node);
+  ccExpr(g,node.expr);
+  return{type:ccElem(ccTypeOf(g,node.expr)),dims:[]};
  }
  if(node.k==="index"){
-  var base=ccEval(state,scope,node.base);
-  var idx=ccNum(ccEval(state,scope,node.index));
-  if(ccIsPtr(base))
-   return ccPtrRef(state,{__ptr:1,arr:base.arr,off:base.off+idx,
-    et:base.et},node);
-  if(typeof base==="string")
-   return{type:{base:"char"},get:function(){
-    return base.charCodeAt(idx)||0;},set:function(){}};
-  throw{ccTrap:"Segmentation fault",sig:11};
+  var bt=ccTypeOf(g,node.base);
+  var et=ccElem(bt);
+  ccExpr(g,node.base);g.pushAcc(bt);
+  ccExpr(g,node.index);
+  var scale=ccLayout(prog,et,[]);
+  if(scale>1){
+   g.mov(R(0),R(1));
+   g.mov(IMM(scale),R(0));
+   a.raw(0o070000|(1<<6)|0o00,"mul\tr0,r1");}
+  else g.mov(R(0),R(1));
+  g.mov(AUTO(6),R(0));
+  g.add(R(1),R(0));
+  return{type:et,dims:[]};
  }
  if(node.k==="member"){
-  var obj=ccEval(state,scope,node.base);
-  if(node.arrow){
-   if(ccIsPtr(obj)&&obj.ref)obj=obj.ref.get();
-   else if(ccIsPtr(obj)&&obj.arr)obj=obj.arr[obj.off];
-  }
-  if(!obj||!obj.__struct)throw{ccTrap:"Segmentation fault",sig:11};
-  return{type:obj.types[node.name]||{base:"int"},
-   get:function(){return obj.fields[node.name];},
-   set:function(v){obj.fields[node.name]=
-    ccIsPtr(v)||(v&&v.__struct)?v:ccWrap(v,obj.types[node.name]);}};
+  var bt2=ccTypeOf(g,node.base);
+  var st=node.arrow?ccElem(bt2):bt2;
+  var f=ccField(prog,st,node.name);
+  if(!f)throw ccErr(node.file||"cc",node.line||1,
+   node.name+" is not a member");
+  if(node.arrow)ccExpr(g,node.base);
+  else ccAddr(g,node.base);
+  if(f.off)g.add(IMM(f.off),R(0));
+  return{type:f.type,dims:f.dims};
  }
  throw ccErr(node.file||"cc",node.line||1,"not an lvalue");
 }
-function ccPtrRef(state,p,node){
- if(!p||p===0||!ccIsPtr(p))throw{ccTrap:"Segmentation fault",sig:11};
- if(p.ref)return p.ref;
- if(!p.arr)throw{ccTrap:"Segmentation fault",sig:11};
- return{type:p.et||{base:"int"},
-  get:function(){
-   var v=p.arr[p.off];
-   return v===undefined?0:v;},
-  set:function(v){
-   while(p.arr.length<=p.off)p.arr.push(0);
-   p.arr[p.off]=ccIsPtr(v)||(v&&v.__struct)?v:ccWrap(v,p.et);}};
+function ccLoadLvalue(g,node){
+ var info=ccAddr(g,node);
+ if(info.dims.length)return ccPtrTo(info.type); // array decays
+ g.load(info.type);
+ return ccPromote(info.type);
 }
-function ccStep(state){
- if(++state.steps>8000000)
-  throw{ccTrap:"Segmentation fault",sig:11,msg:"loop too long"};
+function ccCondJump(g,node,label,jumpIfTrue){
+ // branch to label when node is true, or false
+ var a=g.a;
+ if(node.k==="unary"&&node.op==="!"){
+  ccCondJump(g,node.expr,label,!jumpIfTrue);return;}
+ if(node.k==="binary"&&node.op==="&&"){
+  if(jumpIfTrue){
+   var skip=g.label();
+   ccCondJump(g,node.l,skip,false);
+   ccCondJump(g,node.r,label,true);
+   a.label(skip);
+  }else{
+   ccCondJump(g,node.l,label,false);
+   ccCondJump(g,node.r,label,false);}
+  return;}
+ if(node.k==="binary"&&node.op==="||"){
+  if(jumpIfTrue){
+   ccCondJump(g,node.l,label,true);
+   ccCondJump(g,node.r,label,true);
+  }else{
+   var skip2=g.label();
+   ccCondJump(g,node.l,skip2,true);
+   ccCondJump(g,node.r,label,false);
+   a.label(skip2);}
+  return;}
+ var t=ccExpr(g,node);
+ if(ccCat(t)==="double"){
+  a.raw(0o170500|0o00,"tstd\tac0");
+  a.raw(0o170000,"cfcc");
+ }else if(ccCat(t)==="long"){
+  g.mov(R(0),R(2));a.ins2("bis",0o050000,R(1),R(2));
+  g.tst(R(2));
+ }else g.tst(R(0));
+ a.branch(jumpIfTrue?"bne":"beq",
+  jumpIfTrue?0o001000:0o001400,label);
 }
-function ccEval(state,scope,node){
- ccStep(state);
+function ccExpr(g,node){
+ var a=g.a,prog=g.prog;
  switch(node.k){
-  case "num":return node.v;
+  case "num":{
+   if(node.float){
+    var sym="Ldbl"+(++g.labelN);
+    g.dataAlign();
+    var at=g.a.data.length;
+    pdpFloatWords(node.v,true).forEach(function(w){
+     g.dataWord(w);});
+    g.a.sym(sym,"d",at);
+    a.raw(0o172400|0o67,"ldd\t"+sym+",ac0");
+    a.reloc.push({off:a.words.length*2,sym:sym,pcrel:true});
+    a.words.push(0);
+    return{base:"double",ptr:0};}
+   if(node.long||node.v>32767||node.v<-32768){
+    g.mov(IMM((node.v>>16)&65535),R(1));
+    g.mov(IMM(node.v&65535),R(0));
+    return{base:"long",ptr:0};}
+   g.mov(IMM(node.v&65535),R(0));
+   return{base:"int",ptr:0};}
   case "str":{
-   if(!node.cached)node.cached=ccStrArr(node.v);
-   // fresh copy so writes do not corrupt the literal for next run
-   return{__ptr:1,arr:node.cached.arr.slice(),off:0,et:{base:"char"}};}
+   var ssym=g.stringSym(node.v);
+   g.mov(IMM(0),R(0));
+   a.reloc.push({off:(a.words.length-1)*2,sym:ssym,pcrel:false});
+   a.lines[a.lines.length-1]="\tmov\t$"+ssym+",r0";
+   return{base:"char",ptr:1};}
   case "id":{
-   var entry=ccLookup(scope,node.name);
-   if(entry)return entry.v;
-   if(state.prog.funcs[node.name])return{__func:node.name};
-   throw ccErr(node.file,node.line,node.name+" undefined");}
-  case "paren":return ccEval(state,scope,node.expr);
+   if(prog.enums[node.name]!==undefined){
+    g.mov(IMM(prog.enums[node.name]&65535),R(0));
+    return{base:"int",ptr:0};}
+   if(g.lookup(node.name)||g.globals[node.name])
+    return ccLoadLvalue(g,node);
+   if(node.name==="stdin"||node.name==="stdout"||
+      node.name==="stderr"||node.name==="environ"){
+    g.mov(IMM(0),R(0));
+    a.reloc.push({off:(a.words.length-1)*2,sym:"_"+node.name,
+     pcrel:false});
+    a.lines[a.lines.length-1]="\tmov\t$_"+node.name+",r0";
+    g.load({base:"int",ptr:0});
+    return node.name==="environ"?{base:"char",ptr:2}:
+     {base:"int",ptr:0};}
+   // a function name is its text address
+   g.mov(IMM(0),R(0));
+   a.reloc.push({off:(a.words.length-1)*2,sym:"_"+node.name,
+    pcrel:false});
+   a.lines[a.lines.length-1]="\tmov\t$_"+node.name+",r0";
+   return{base:"int",ptr:1};}
+  case "paren":return ccExpr(g,node.expr);
   case "comma":
-   ccEval(state,scope,node.l);return ccEval(state,scope,node.r);
-  case "ternary":
-   return ccTruthy(ccEval(state,scope,node.cond))?
-    ccEval(state,scope,node.then):ccEval(state,scope,node.els);
+   ccExpr(g,node.l);return ccExpr(g,node.r);
+  case "ternary":{
+   var ct=ccCommon(ccTypeOf(g,node.then),ccTypeOf(g,node.els));
+   var elseL=g.label(),endL=g.label();
+   ccCondJump(g,node.cond,elseL,false);
+   var tt=ccExpr(g,node.then);g.convert(tt,ct);
+   a.branch("br",0o000400,endL);
+   a.label(elseL);
+   var et=ccExpr(g,node.els);g.convert(et,ct);
+   a.label(endL);
+   return ct;}
   case "cast":{
-   var cv=ccEval(state,scope,node.expr);
-   if(node.type.ptr)return ccIsPtr(cv)?cv:
-    (ccNum(cv)===0?0:{__ptr:1,arr:[ccNum(cv)],off:0,et:node.type});
-   if(ccIsPtr(cv))return ccNum(cv);
-   return ccWrap(ccNum(cv),node.type);}
+   var from=ccExpr(g,node.expr);
+   var to=ccT(node.type);
+   if(to.base==="void")return to;
+   g.convert(from,to);
+   return ccPromote(to);}
   case "sizeof":{
-   if(node.type){
-    var sz=ccTypeSize(node.type);
-    if(node.dims)node.dims.forEach(function(d){sz*=d||0;});
-    return sz;}
-   if(node.expr.k==="str")return node.expr.v.length+1;
-   if(node.expr.k==="id"){
-    var e2=ccLookup(scope,node.expr.name);
-    if(e2&&ccIsPtr(e2.v)&&e2.v.isArray)
-     return (e2.v.len||e2.v.arr.length)*ccTypeSize(e2.type);
-    if(e2)return ccTypeSize(e2.type);}
-   return 2;}
-  case "unary":{
-   var op=node.op;
-   if(op==="&"){
-    if(node.expr.k==="id"&&state.prog.funcs[node.expr.name]&&
-       !ccLookup(scope,node.expr.name))
-     return{__func:node.expr.name};
-    var r=ccRef(state,scope,node.expr);
-    // array element address: keep arr+off when possible
-    if(node.expr.k==="index"){
-     var b=ccEval(state,scope,node.expr.base);
-     var ix=ccNum(ccEval(state,scope,node.expr.index));
-     if(ccIsPtr(b))return{__ptr:1,arr:b.arr,off:b.off+ix,et:b.et};}
-    if(node.expr.k==="id"){
-     var en=ccLookup(scope,node.expr.name);
-     if(en&&ccIsPtr(en.v)&&en.v.isArray)return en.v;}
-    return{__ptr:1,ref:r,et:r.type};}
-   if(op==="*")return ccRef(state,scope,node).get();
-   if(op==="++"||op==="--"){
-    var r2=ccRef(state,scope,node.expr),old=r2.get();
-    var nv=ccIsPtr(old)?{__ptr:1,arr:old.arr,
-     off:old.off+(op==="++"?1:-1),et:old.et}:
-     ccNum(old)+(op==="++"?1:-1);
-    r2.set(nv);return r2.get();}
-   var v=ccEval(state,scope,node.expr);
-   if(op==="!")return ccTruthy(v)?0:1;
-   if(op==="~")return ~ccNum(v);
-   if(op==="-")return -ccNum(v);
-   if(op==="+")return ccNum(v);
-   return v;}
-  case "postfix":{
-   var r3=ccRef(state,scope,node.expr),o=r3.get();
-   var nv2=ccIsPtr(o)?{__ptr:1,arr:o.arr,
-    off:o.off+(node.op==="++"?1:-1),et:o.et}:
-    ccNum(o)+(node.op==="++"?1:-1);
-   r3.set(nv2);return o;}
-  case "index":case "member":
-   return ccRef(state,scope,node).get();
-  case "assign":{
-   var ref=ccRef(state,scope,node.l);
-   var rv=ccEval(state,scope,node.r);
-   if(node.op==="="){ref.set(rv);return ref.get();}
-   var cur=ref.get(),res;
-   if(ccIsPtr(cur)&&(node.op==="+="||node.op==="-=")){
-    res={__ptr:1,arr:cur.arr,
-     off:cur.off+(node.op==="+="?ccNum(rv):-ccNum(rv)),et:cur.et};
-   }else{
-    res=ccBinary(state,node.op.slice(0,-1),cur,rv,node);
-   }
-   ref.set(res);return ref.get();}
-  case "binary":{
-   if(node.op==="&&")
-    return ccTruthy(ccEval(state,scope,node.l))&&
-     ccTruthy(ccEval(state,scope,node.r))?1:0;
-   if(node.op==="||")
-    return ccTruthy(ccEval(state,scope,node.l))||
-     ccTruthy(ccEval(state,scope,node.r))?1:0;
-   var l=ccEval(state,scope,node.l),r=ccEval(state,scope,node.r);
-   return ccBinary(state,node.op,l,r,node);}
-  case "call":return ccCall(state,scope,node);
+   var sz;
+   if(node.type)sz=ccLayout(prog,node.type,node.dims);
+   else if(node.expr.k==="str")sz=node.expr.v.length+1;
+   else if(node.expr.k==="id"&&(g.lookup(node.expr.name)||
+      g.globals[node.expr.name])){
+    var e=g.lookup(node.expr.name)||g.globals[node.expr.name];
+    sz=ccLayout(prog,e.type,e.dims);}
+   else sz=ccLayout(prog,ccTypeOf(g,node.expr),[]);
+   g.mov(IMM(sz),R(0));
+   return{base:"int",ptr:0};}
+  case "unary":return ccUnary(g,node);
+  case "postfix":return ccIncDec(g,node.expr,node.op,true);
+  case "index":case "member":return ccLoadLvalue(g,node);
+  case "assign":return ccAssign(g,node);
+  case "binary":return ccBinaryGen(g,node);
+  case "call":return ccCallGen(g,node);
  }
  throw ccErr(node.file||"cc",node.line||1,"syntax error");
 }
-function ccBinary(state,op,l,r,node){
- if(op==="+"||op==="-"){
-  if(ccIsPtr(l)&&typeof r==="number")
-   return{__ptr:1,arr:l.arr,off:l.off+(op==="+"?r:-r),et:l.et,ref:l.ref};
-  if(op==="+"&&typeof l==="number"&&ccIsPtr(r))
-   return{__ptr:1,arr:r.arr,off:r.off+l,et:r.et,ref:r.ref};
-  if(op==="-"&&ccIsPtr(l)&&ccIsPtr(r))
-   return (l.off||0)-(r.off||0);
+function ccIncDec(g,node,op,postfix){
+ var a=g.a;
+ var info=ccAddr(g,node);
+ g.mov(R(0),DEC(6)); // address
+ g.load(info.type);
+ var t=ccPromote(info.type);
+ if(postfix)g.pushAcc(t);
+ var scale=info.type.ptr?
+  ccLayout(g.prog,ccElem(info.type),[]):1;
+ if(ccCat(t)==="double"){
+  // ac0 += 1.0 through a constant in data
+  var sym="Lone"+(++g.labelN);
+  g.dataAlign();var at=g.a.data.length;
+  pdpFloatWords(op==="++"?1:-1,true).forEach(function(w){
+   g.dataWord(w);});
+  g.a.sym(sym,"d",at);
+  a.raw(0o172000|0o67,"addd\t"+sym+",ac0");
+  a.reloc.push({off:a.words.length*2,sym:sym,pcrel:true});
+  a.words.push(0);
+ }else if(ccCat(t)==="long"){
+  if(op==="++"){g.add(IMM(scale),R(0));
+   a.ins1("adc",0o005500,R(1));}
+  else{g.sub(IMM(scale),R(0));
+   a.ins1("sbc",0o005600,R(1));}
+ }else{
+  if(scale===1)a.ins1(op==="++"?"inc":"dec",
+   op==="++"?0o005200:0o005300,R(0));
+  else if(op==="++")g.add(IMM(scale),R(0));
+  else g.sub(IMM(scale),R(0));
  }
- var a=ccNum(l),b=ccNum(r);
- var bothInt=Number.isInteger(a)&&Number.isInteger(b);
- switch(op){
-  case "+":return a+b;case "-":return a-b;case "*":return a*b;
-  case "/":
-   if(b===0)throw{ccTrap:"Floating exception",sig:8};
-   return bothInt?Math.trunc(a/b):a/b;
-  case "%":
-   if(b===0)throw{ccTrap:"Floating exception",sig:8};
-   return bothInt?a%b:a-Math.trunc(a/b)*b;
-  case "<<":return a<<b;case ">>":return a>>b;
-  case "&":return a&b;case "|":return a|b;case "^":return a^b;
-  case "==":
-   if(ccIsPtr(l)||ccIsPtr(r)){
-    if(ccIsPtr(l)&&ccIsPtr(r))
-     return l.arr===r.arr&&l.off===r.off?1:0;
-    return ccNum(l)===ccNum(r)&&
-     (l===0||r===0)?(l===0&&r===0?1:0):0;}
-   return a===b?1:0;
-  case "!=":return ccBinary(state,"==",l,r,node)?0:1;
-  case "<":return a<b?1:0;case "<=":return a<=b?1:0;
-  case ">":return a>b?1:0;case ">=":return a>=b?1:0;
+ if(postfix){
+  // stack: old value, address under it. store, then old back
+  var vsz=ccCat(t)==="long"?4:ccCat(t)==="double"?8:2;
+  g.mov(IDX(vsz,6),ccCat(t)==="long"?R(2):R(1));
+  g.store(info.type);
+  g.popAcc(t);
+  g.add(IMM(2),SP);
+ }else{
+  g.mov(AUTO(6),ccCat(t)==="long"?R(2):R(1));
+  g.store(info.type);
  }
- return 0;
+ return t;
 }
-function ccFormat(fmt,args){
- var ai=0,out="",i=0;
- while(i<fmt.length){
-  if(fmt[i]!=="%"){out+=fmt[i++];continue;}
-  i++;
-  if(fmt[i]==="%"){out+="%";i++;continue;}
-  var flags="";
-  while(i<fmt.length&&"-+ 0#".indexOf(fmt[i])>=0)flags+=fmt[i++];
-  var width="";
-  while(i<fmt.length&&/[0-9]/.test(fmt[i]))width+=fmt[i++];
-  if(fmt[i]==="*"){width=String(ccNum(args[ai++]));i++;}
-  var prec=null;
-  if(fmt[i]==="."){i++;prec="";
-   while(i<fmt.length&&/[0-9]/.test(fmt[i]))prec+=fmt[i++];
-   if(fmt[i]==="*"){prec=String(ccNum(args[ai++]));i++;}}
-  var lng=false;
-  while(i<fmt.length&&"hl".indexOf(fmt[i])>=0){
-   if(fmt[i]==="l")lng=true;i++;}
-  var conv=fmt[i++]||"",arg=args[ai++],s="";
-  var w=parseInt(width||"0",10),pr=prec===null?null:parseInt(prec||"0",10);
-  if(conv==="s"){
-   s=ccPtrStr(arg);
-   if(pr!==null)s=s.slice(0,pr);
-  }else if(conv==="c"){
-   s=String.fromCharCode(ccNum(arg)&255);
-  }else if("diuoxX".indexOf(conv)>=0){
-   var n=ccNum(arg);
-   if(conv==="u"||conv==="o"||conv==="x"||conv==="X")
-    n=lng?(n>>>0):(n&65535);
-   else n=lng?(n|0):ccWrap(n,{base:"int"});
-   if(conv==="d"||conv==="i")s=String(n);
-   else if(conv==="u")s=String(n>>>0);
-   else if(conv==="o")s=(flags.indexOf("#")>=0?"0":"")+(n>>>0).toString(8);
-   else s=(flags.indexOf("#")>=0?(conv==="x"?"0x":"0X"):"")+
-    (n>>>0).toString(16);
-   if(conv==="X")s=s.toUpperCase();
-   if(pr!==null&&conv!=="d"&&conv!=="i")
-    s=s.padStart(pr,"0");
-   if((conv==="d"||conv==="i")&&n>=0){
-    if(flags.indexOf("+")>=0)s="+"+s;
-    else if(flags.indexOf(" ")>=0)s=" "+s;}
-  }else if("fFeEgG".indexOf(conv)>=0){
-   var fv=ccNum(arg),p2=pr===null?6:pr;
-   if(conv==="f"||conv==="F")s=fv.toFixed(p2);
-   else if(conv==="e"||conv==="E")s=fv.toExponential(p2);
-   else s=String(parseFloat(fv.toPrecision(p2===0?1:p2)));
-   if(conv==="E"||conv==="G")s=s.toUpperCase();
-  }else if(conv==="p"){
-   s=ccNum(arg).toString(8);
-  }else s="%"+conv;
-  if(s.length<w){
-   if(flags.indexOf("-")>=0)s=s.padEnd(w);
-   else if(flags.indexOf("0")>=0&&"diuoxXfFeEgG".indexOf(conv)>=0){
-    var sign=s[0]==="-"||s[0]==="+"||s[0]===" "?s[0]:"";
-    s=sign+s.slice(sign.length).padStart(w-sign.length,"0");
-   }else s=s.padStart(w);
+function ccUnary(g,node){
+ var a=g.a,op=node.op;
+ if(op==="&"){
+  if(node.expr.k==="id"&&!g.lookup(node.expr.name)&&
+     !g.globals[node.expr.name]&&
+     node.expr.name[0]!=="_")
+   return ccExpr(g,node.expr); // function address
+  var info=ccAddr(g,node.expr);
+  return info.dims.length?ccPtrTo(ccPtrTo(info.type)):
+   ccPtrTo(info.type);}
+ if(op==="*"){
+  var pt=ccTypeOf(g,node.expr);
+  ccExpr(g,node.expr);
+  var et=ccElem(pt);
+  if(et.base==="struct"&&!et.ptr)return et;
+  g.load(et);
+  return ccPromote(et);}
+ if(op==="++"||op==="--")return ccIncDec(g,node.expr,op,false);
+ var t=ccExpr(g,node.expr);
+ if(op==="!"){
+  var trueL=g.label(),endL=g.label();
+  if(ccCat(t)==="double"){
+   a.raw(0o170500,"tstd\tac0");a.raw(0o170000,"cfcc");
+  }else if(ccCat(t)==="long"){
+   g.mov(R(0),R(2));a.ins2("bis",0o050000,R(1),R(2));
+   g.tst(R(2));
+  }else g.tst(R(0));
+  a.branch("beq",0o001400,trueL);
+  g.clr(R(0));a.branch("br",0o000400,endL);
+  a.label(trueL);g.mov(IMM(1),R(0));a.label(endL);
+  return{base:"int",ptr:0};}
+ if(op==="~"){
+  a.ins1("com",0o005100,R(0));
+  if(ccCat(t)==="long")a.ins1("com",0o005100,R(1));
+  return t;}
+ if(op==="-"){
+  if(ccCat(t)==="double")a.raw(0o170700,"negd\tac0");
+  else if(ccCat(t)==="long"){
+   a.ins1("neg",0o005400,R(0));
+   a.ins1("adc",0o005500,R(1));
+   a.ins1("neg",0o005400,R(1));
+  }else a.ins1("neg",0o005400,R(0));
+  return t;}
+ return t; // unary plus
+}
+function ccBinaryGen(g,node){
+ var a=g.a,op=node.op;
+ if(op==="&&"||op==="||"){
+  var falseL=g.label(),endL=g.label();
+  ccCondJump(g,node,falseL,false);
+  g.mov(IMM(1),R(0));a.branch("br",0o000400,endL);
+  a.label(falseL);g.clr(R(0));a.label(endL);
+  return{base:"int",ptr:0};}
+ var lt=ccTypeOf(g,node.l),rt=ccTypeOf(g,node.r);
+ var isCmp=["==","!=","<","<=",">",">="].indexOf(op)>=0;
+ // pointer arithmetic
+ if((op==="+"||op==="-")&&(lt.ptr||rt.ptr)&&!isCmp){
+  if(lt.ptr&&rt.ptr){ // difference, in elements
+   ccExpr(g,node.l);g.pushAcc(lt);
+   ccExpr(g,node.r);g.mov(R(0),R(1));g.mov(AUTO(6),R(0));
+   g.sub(R(1),R(0));
+   var esz=ccLayout(g.prog,ccElem(lt),[]);
+   if(esz>1){
+    g.mov(IMM(esz),R(1));
+    a.raw(0o071000|(0<<6)|0o01,"div\tr1,r0");}
+   return{base:"int",ptr:0};}
+  var ptrSide=lt.ptr?node.l:node.r;
+  var intSide=lt.ptr?node.r:node.l;
+  var pt=lt.ptr?lt:rt;
+  ccExpr(g,ptrSide);g.pushAcc(pt);
+  ccExpr(g,intSide);
+  var scale=ccLayout(g.prog,ccElem(pt),[]);
+  if(scale>1){
+   g.mov(R(0),R(1));g.mov(IMM(scale),R(0));
+   a.raw(0o070000|(1<<6)|0o00,"mul\tr0,r1");}
+  else g.mov(R(0),R(1));
+  g.mov(AUTO(6),R(0));
+  if(op==="+")g.add(R(1),R(0));else g.sub(R(1),R(0));
+  return pt;
+ }
+ var ct=ccCommon(lt,rt);
+ ccExpr(g,node.l);g.convert(lt,ct);g.pushAcc(ct);
+ ccExpr(g,node.r);g.convert(rt,ct);
+ g.popSecond(ct); // right was in acc, now second; wait:
+ // popSecond popped the left into second place and the right
+ // is still in the accumulator. swap roles per operation:
+ // left = second (r1 / r2,r3 / ac1), right = acc.
+ return ccCombine(g,op,ct,node);
+}
+function ccCombine(g,op,ct,node){
+ var a=g.a,cat=ccCat(ct);
+ var isCmp=["==","!=","<","<=",">",">="].indexOf(op)>=0;
+ if(cat==="double"){
+  // ac1 = left, ac0 = right. move right to ac2, left to ac0
+  a.raw(0o174000|(0<<6)|0o02,"std\tac0,ac2");
+  a.raw(0o172400|(0<<6)|0o01,"ldd\tac1,ac0");
+  if(isCmp){
+   a.raw(0o173400|(0<<6)|0o02,"cmpd\tac2,ac0");
+   a.raw(0o170000,"cfcc");
+   return ccCmpResult(g,op,false);
   }
-  out+=s;
+  var fop={"+":0o172000,"-":0o173000,"*":0o171000,
+   "/":0o174400}[op];
+  if(fop===undefined)
+   throw ccErr(node.file,node.line,"bad operation on double");
+  a.raw(fop|(0<<6)|0o02,
+   {"+":"addd","-":"subd","*":"muld","/":"divd"}[op]+"\tac2,ac0");
+  return ct;
  }
- return out;
-}
-function ccWriteStr(ptr,s){
- if(!ccIsPtr(ptr)||!ptr.arr)return;
- for(var i=0;i<s.length;i++)ptr.arr[ptr.off+i]=s.charCodeAt(i)&255;
- ptr.arr[ptr.off+s.length]=0;
-}
-function ccCall(state,scope,node){
- var name=null;
- if(node.callee.k==="id")name=node.callee.name;
- var args=node.args.map(function(a){return ccEval(state,scope,a);});
- if(!name){
-  var callee=ccEval(state,scope,node.callee);
-  if(callee&&callee.__func)name=callee.__func;
-  else throw{ccTrap:"Segmentation fault",sig:11};
+ if(cat==="long"){
+  // left r2(low) r3(high), right r0(low) r1(high)
+  if(isCmp){
+   // compare high, then low unsigned
+   var trueL=g.label(),falseL=g.label(),endL=g.label();
+   var uns=ct.unsigned;
+   if(op==="=="||op==="!="){
+    g.cmp(R(1),R(3)); // cmp src,dst computes dst-src? no:
+    // pdp cmp a,b sets flags for a-b. cmp r3,r1 is left-right
+    a.branch("bne",0o001000,op==="=="?falseL:trueL);
+    g.cmp(R(0),R(2));
+    a.branch("beq",0o001400,op==="=="?trueL:falseL);
+    a.branch("br",0o000400,falseL);
+   }else{
+    g.cmp(R(3),R(1));
+    var hi=op==="<"||op==="<="?
+     (uns?"blo":"blt"):(uns?"bhi":"bgt");
+    var hiOp=op==="<"||op==="<="?
+     (uns?0o103400:0o002400):(uns?0o101000:0o003000);
+    var lo=op==="<"||op==="<="?
+     (uns?"bhi":"bgt"):(uns?"blo":"blt");
+    var loOp=op==="<"||op==="<="?
+     (uns?0o101000:0o003000):(uns?0o103400:0o002400);
+    a.branch(hi,hiOp,trueL);
+    a.branch(lo,loOp,falseL);
+    g.cmp(R(2),R(0));
+    // the low word always compares unsigned
+    var fin=op==="<"?"blo":op==="<="?"blos":
+     op===">"?"bhi":"bhis";
+    var finOp=op==="<"?0o103400:op==="<="?0o101400:
+     op===">"?0o101000:0o103000;
+    a.branch(fin,finOp,trueL);
+    a.branch("br",0o000400,falseL);
+   }
+   a.label(trueL);g.mov(IMM(1),R(0));
+   a.branch("br",0o000400,endL);
+   a.label(falseL);g.clr(R(0));a.label(endL);
+   return{base:"int",ptr:0};
+  }
+  switch(op){
+   case "+":g.add(R(2),R(0));
+    a.ins1("adc",0o005500,R(1));g.add(R(3),R(1));break;
+   case "-":
+    g.sub(R(0),R(2));
+    a.ins1("sbc",0o005600,R(3));
+    g.sub(R(1),R(3));
+    g.mov(R(2),R(0));g.mov(R(3),R(1));break;
+   case "*":case "/":case "%":case "<<":case ">>":
+    // runtime helpers take ordinary stack arguments:
+    // left in r2/r3, right in r0/r1, push right then left
+    var helper={"*":"__lmul","/":"__ldiv","%":"__lrem",
+     "<<":"__lshl",">>":ct.unsigned?"__lshr":"__lashr"}[op];
+    if(op==="<<"||op===">>"){
+     g.mov(R(0),DEC(6));
+     g.mov(R(2),DEC(6));g.mov(R(3),DEC(6));
+     a.jsr(REL("_"+helper));
+     g.add(IMM(6),SP);
+    }else{
+     g.mov(R(0),DEC(6));g.mov(R(1),DEC(6));
+     g.mov(R(2),DEC(6));g.mov(R(3),DEC(6));
+     a.jsr(REL("_"+helper));
+     g.add(IMM(8),SP);
+    }
+    g.needLibc[helper]=1;
+    break;
+   case "&":
+    // bic src,dst clears src bits in dst: and with ~right
+    a.ins1("com",0o005100,R(0));
+    a.ins2("bic",0o040000,R(0),R(2));
+    g.mov(R(2),R(0));
+    a.ins1("com",0o005100,R(1));
+    a.ins2("bic",0o040000,R(1),R(3));
+    g.mov(R(3),R(1));break;
+   case "|":a.ins2("bis",0o050000,R(2),R(0));
+    a.ins2("bis",0o050000,R(3),R(1));break;
+   case "^":a.raw(0o074000|(2<<6)|0o00,"xor\tr2,r0");
+    a.raw(0o074000|(3<<6)|0o01,"xor\tr3,r1");break;
+   default:throw ccErr(node.file,node.line,"bad operation");
+  }
+  return ct;
  }
- if(CC_BUILTINS.indexOf(name)>=0||CC_MATH.indexOf(name)>=0)
-  return ccBuiltin(state,name,args,node);
- var f=state.prog.funcs[name];
- if(!f)throw{ccTrap:"Segmentation fault",sig:11};
- return ccCallFunc(state,f,args);
-}
-function ccCallFunc(state,f,args){
- if(++state.depth>500){state.depth--;
-  throw{ccTrap:"Segmentation fault",sig:11};}
- var scope=ccScope(state.globals);
- f.params.forEach(function(pr,i){
-  if(!pr.name)return;
-  var v=args[i]===undefined?0:args[i];
-  if(pr.dims&&pr.dims.length&&!ccIsPtr(v))v=ccStrArr(String(v));
-  scope.vars[pr.name]={v:ccIsPtr(v)||(v&&v.__struct)?v:
-   ccWrap(v,pr.type),type:pr.type};
- });
- state.curFunc=f.name;
- var result=0;
- try{ccExec(state,scope,f.body);}
- catch(e){
-  if(e&&e.ccReturn!==undefined)result=e.ccReturn;
-  else{state.depth--;throw e;}
+ // word: left r1, right r0
+ if(isCmp){
+  g.cmp(R(1),R(0)); // flags for left - right
+  return ccCmpResult(g,op,ct.unsigned||ct.ptr);
  }
- state.depth--;
- return f.retType&&f.retType.base==="void"?0:
-  ccIsPtr(result)||(result&&result.__struct)?result:
-  ccWrap(result,f.retType);
+ switch(op){
+  case "+":g.add(R(1),R(0));break;
+  case "-":g.sub(R(0),R(1));g.mov(R(1),R(0));break;
+  case "*":
+   a.raw(0o070000|(1<<6)|0o00,"mul\tr0,r1");
+   g.mov(R(1),R(0));break;
+  case "/":case "%":{
+   // div src,r0: r0/r1 dividend, src divisor, quot r0 rem r1
+   g.mov(R(0),R(2)); // divisor
+   g.mov(R(1),R(3)); // dividend, low word
+   if(ct.unsigned)g.clr(R(0));
+   else{g.mov(R(1),R(0));
+    a.raw(0o072000|(0<<6)|0o27,"ash\t$-15,r0");a.raw(65521);}
+   g.mov(R(3),R(1));
+   a.raw(0o071000|(0<<6)|0o02,"div\tr2,r0");
+   if(op==="%")g.mov(R(1),R(0));
+   break;}
+  case "<<":case ">>":
+   g.mov(R(0),R(2));
+   if(op===">>"){a.ins1("neg",0o005400,R(2));}
+   g.mov(R(1),R(0));
+   a.raw(0o072000|(0<<6)|0o02,"ash\tr2,r0");
+   break;
+  case "&":
+   a.ins1("com",0o005100,R(0));
+   a.ins2("bic",0o040000,R(0),R(1));
+   g.mov(R(1),R(0));break;
+  case "|":a.ins2("bis",0o050000,R(1),R(0));break;
+  case "^":a.raw(0o074000|(1<<6)|0o00,"xor\tr1,r0");break;
+  default:throw ccErr(node.file,node.line,"bad operation");
+ }
+ return ct;
 }
-function ccExec(state,scope,node){
- ccStep(state);
+function ccCmpResult(g,op,unsigned){
+ var a=g.a;
+ var table=unsigned?
+  {"==":["beq",0o001400],"!=":["bne",0o001000],
+   "<":["blo",0o103400],"<=":["blos",0o101400],
+   ">":["bhi",0o101000],">=":["bhis",0o103000]}:
+  {"==":["beq",0o001400],"!=":["bne",0o001000],
+   "<":["blt",0o002400],"<=":["ble",0o003400],
+   ">":["bgt",0o003000],">=":["bge",0o002000]};
+ var trueL=g.label(),endL=g.label();
+ a.branch(table[op][0],table[op][1],trueL);
+ g.clr(R(0));a.branch("br",0o000400,endL);
+ a.label(trueL);g.mov(IMM(1),R(0));a.label(endL);
+ return{base:"int",ptr:0};
+}
+function ccAssign(g,node){
+ var a=g.a;
+ var info=ccAddr(g,node.l);
+ g.mov(R(0),DEC(6)); // address
+ if(node.op==="="){
+  var rt=ccExpr(g,node.r);
+  g.convert(rt,info.type);
+ }else{
+  // load old, combine with right
+  g.mov(IND(6),R(0));
+  g.load(info.type);
+  var lt=ccPromote(info.type);
+  var fake={k:"binary",op:node.op.slice(0,-1),
+   l:node.l,r:node.r,line:node.line,file:node.file};
+  if(info.type.ptr&&(node.op==="+="||node.op==="-=")){
+   g.pushAcc(lt);
+   ccExpr(g,node.r);
+   var scale=ccLayout(g.prog,ccElem(info.type),[]);
+   if(scale>1){g.mov(R(0),R(1));g.mov(IMM(scale),R(0));
+    a.raw(0o070000|(1<<6)|0o00,"mul\tr0,r1");}
+   else g.mov(R(0),R(1));
+   g.mov(AUTO(6),R(0));
+   if(node.op==="+=")g.add(R(1),R(0));else g.sub(R(1),R(0));
+  }else{
+   var ct=ccCommon(lt,ccTypeOf(g,node.r));
+   g.convert(lt,ct);g.pushAcc(ct);
+   var rt2=ccExpr(g,node.r);g.convert(rt2,ct);
+   g.popSecond(ct);
+   ccCombine(g,fake.op,ct,fake);
+   g.convert(ct,info.type);
+  }
+ }
+ if(ccCat(info.type)==="long")g.mov(AUTO(6),R(2));
+ else g.mov(AUTO(6),R(1));
+ g.store(info.type);
+ // the value of the assignment, promoted
+ if(info.type.base==="char"&&!info.type.ptr){
+  g.movb(R(0),R(0));
+  if(info.type.unsigned)
+   a.ins2("bic",0o040000,IMM(0o177400),R(0));
+  }
+ return ccPromote(info.type);
+}
+function ccCallGen(g,node){
+ var a=g.a,prog=g.prog;
+ var name=node.callee.k==="id"?node.callee.name:null;
+ var sig=null,ret={base:"int",ptr:0};
+ if(name&&prog.funcs[name]){
+  var f=prog.funcs[name];
+  ret=ccT(f.retType);
+  sig={args:f.params.map(function(p){
+   return p.dims&&p.dims.length?ccPtrTo(p.type):ccT(p.type);}),
+   varargs:false};
+ }else if(name&&CC_SIG[name]){
+  sig=CC_SIG[name];ret=ccT(sig.ret);
+  g.needLibc[name]=1;
+ }else if(name&&prog.protos[name]){
+  ret=ccT(prog.protos[name].type);
+ }
+ // arguments right to left, each pushed whole
+ var total=0;
+ for(var i=node.args.length-1;i>=0;i--){
+  var arg=node.args[i];
+  var at=ccTypeOf(g,arg);
+  var want=sig&&sig.args[i]?ccT(sig.args[i]):ccPromote(at);
+  var got=ccExpr(g,arg);
+  g.convert(got,want);
+  g.pushAcc(want);
+  total+=ccCat(want)==="double"?8:
+   ccCat(want)==="long"?4:
+   ccCat(want)==="struct"?
+    Math.ceil(ccLayout(prog,want,[])/2)*2:2;
+ }
+ if(name&&(prog.funcs[name]||CC_SIG[name]||prog.protos[name])){
+  a.jsr(REL("_"+name));
+ }else{
+  // function pointer: it was under the arguments, so it had
+  // to be saved before them. evaluate it into a data cell
+  // is wrong for recursion; use the stack below the args by
+  // shifting: simpler, callee first was not done, so take
+  // the address now and call through r0 -- args are safe
+  // on the stack and r0 is free.
+  ccExpr(g,node.callee);
+  a.jsr(IND(0));
+ }
+ if(total)g.add(IMM(total),SP);
+ // a struct return leaves r0 pointing at the callee
+ // return buffer; the caller copies it before the next call
+ return ccPromote(ret);
+}
+// statements. locals are laid out once per function, every
+// declaration its own slot, so blocks never alias.
+function ccCollectLocals(g,node,slots){
+ if(!node||typeof node!=="object")return;
+ if(node.k==="decl"){
+  node.decls.forEach(function(d){
+   if(!d.name||(d.isFunc&&!d.type.ptr))return;
+   if(d.type.storage==="static"){
+    var sym="Lstatic"+(++g.labelN);
+    var dims=d.dims||[];
+    if(d.init&&d.init.k==="str"&&dims.length&&!dims[0])
+     dims=[d.init.v.length+1];
+    if(d.init&&d.init.k==="initlist"&&dims.length&&!dims[0])
+     dims=[d.init.items.length];
+    g.allocData(sym,d.type,dims,d.init,false);
+    d.staticSym=sym;d.dims=dims;
+    return;}
+   var dims2=d.dims||[];
+   if(d.init&&d.init.k==="str"&&dims2.length&&!dims2[0])
+    dims2=[d.init.v.length+1];
+   if(d.init&&d.init.k==="initlist"&&dims2.length&&!dims2[0])
+    dims2=[d.init.items.length];
+   d.dims=dims2;
+   var size=Math.ceil(ccLayout(g.prog,d.type,dims2)/2)*2;
+   g.localSize+=size;
+   d.slot=-g.localSize;
+  });}
+ Object.keys(node).forEach(function(k){
+  var v=node[k];
+  if(Array.isArray(v))v.forEach(function(x){
+   ccCollectLocals(g,x,slots);});
+  else if(v&&typeof v==="object"&&v.k)
+   ccCollectLocals(g,v,slots);});
+}
+function ccZeroLocal(g,off,size){
+ var a=g.a;
+ for(var i=0;i<size;i+=2)
+  a.ins1("clr",0o005000,IDX(off+i,5));
+}
+function ccInitLocal(g,d){
+ var a=g.a;
+ if(d.staticSym)return; // data already holds it
+ var size=Math.ceil(ccLayout(g.prog,d.type,d.dims)/2)*2;
+ ccZeroLocal(g,d.slot,size);
+ if(!d.init)return;
+ var fakeId={k:"id",name:d.name};
+ if(d.dims.length){
+  if(d.init.k==="str"){
+   // copy the literal bytes in
+   var sym=g.stringSym(d.init.v);
+   g.mov(IMM(0),R(2));
+   a.reloc.push({off:(a.words.length-1)*2,sym:sym,pcrel:false});
+   a.lines[a.lines.length-1]="\tmov\t$"+sym+",r2";
+   g.mov(R(5),R(3));
+   if(d.slot>0)g.add(IMM(d.slot),R(3));
+   else g.sub(IMM(-d.slot),R(3));
+   var n=Math.min(d.dims[0],d.init.v.length+1);
+   for(var i=0;i<n;i++)a.ins2("movb",0o110000,AUTO(2),AUTO(3));
+   return;}
+  if(d.init.k==="initlist"){
+   d.init.items.forEach(function(item,i){
+    var elem={k:"index",base:fakeId,
+     index:{k:"num",v:i}};
+    if(d.dims.length>1&&item.k==="initlist"){
+     item.items.forEach(function(sub,j){
+      ccAssign(g,{k:"assign",op:"=",
+       l:{k:"index",base:elem,index:{k:"num",v:j}},r:sub});});
+    }else ccAssign(g,{k:"assign",op:"=",l:elem,r:item});
+   });
+   return;}
+  return;}
+ if(d.type.base==="struct"&&!d.type.ptr&&
+    d.init.k==="initlist"){
+  var def=ccStructDef(g.prog,d.type);
+  d.init.items.forEach(function(item,i){
+   var f=def.fields[i];if(!f)return;
+   ccAssign(g,{k:"assign",op:"=",
+    l:{k:"member",base:fakeId,name:f.name,arrow:false},
+    r:item});});
+  return;}
+ ccAssign(g,{k:"assign",op:"=",l:fakeId,
+  r:d.init.k==="initlist"?d.init.items[0]:d.init});
+}
+function ccStmt(g,node){
+ var a=g.a;
  switch(node.k){
   case "empty":case "case":case "default":return;
   case "block":{
-   var inner=ccScope(scope);
-   node.stmts.forEach(function(s){ccExec(state,inner,s);});
-   return;}
-  case "decl":
+   g.pushScope();
+   node.stmts.forEach(function(s){ccStmt(g,s);});
+   g.popScope();return;}
+  case "decl":{
    node.decls.forEach(function(d){
-    if(!d.name||d.isFunc)return;
-    if(d.type.storage==="static"){
-     var key=state.curFunc+":"+d.name;
-     if(!state.statics[key])
-      state.statics[key]={v:ccInitValue(state,scope,d),type:d.type};
-     scope.vars[d.name]=state.statics[key];
-    }else{
-     scope.vars[d.name]={v:ccInitValue(state,scope,d),type:d.type};
-    }});
-   return;
-  case "expr":ccEval(state,scope,node.expr);return;
-  case "if":
-   if(ccTruthy(ccEval(state,scope,node.cond)))
-    ccExec(state,scope,node.then);
-   else if(node.els)ccExec(state,scope,node.els);
-   return;
-  case "while":
-   while(ccTruthy(ccEval(state,scope,node.cond))){
-    try{ccExec(state,scope,node.body);}
-    catch(e){
-     if(e&&e.ccBreak)break;
-     if(e&&e.ccContinue)continue;
-     throw e;}
-    ccStep(state);}
-   return;
-  case "do":
-   do{
-    try{ccExec(state,scope,node.body);}
-    catch(e){
-     if(e&&e.ccBreak)break;
-     if(e&&e.ccContinue){/* fall to cond */}
-     else throw e;}
-    ccStep(state);
-   }while(ccTruthy(ccEval(state,scope,node.cond)));
-   return;
+    if(!d.name||(d.isFunc&&!d.type.ptr))return;
+    g.scopes[g.scopes.length-1][d.name]={
+     off:d.slot,type:ccT(d.type),dims:d.dims||[],
+     staticSym:d.staticSym};
+    ccInitLocal(g,d);});
+   return;}
+  case "expr":ccExpr(g,node.expr);return;
+  case "if":{
+   var elseL=g.label(),endL=g.label();
+   ccCondJump(g,node.cond,node.els?elseL:endL,false);
+   ccStmt(g,node.then);
+   if(node.els){
+    a.branch("br",0o000400,endL);
+    a.label(elseL);ccStmt(g,node.els);}
+   a.label(endL);return;}
+  case "while":{
+   var top=g.label(),end=g.label();
+   a.label(top);
+   ccCondJump(g,node.cond,end,false);
+   g.breaks.push(end);g.continues.push(top);
+   ccStmt(g,node.body);
+   g.breaks.pop();g.continues.pop();
+   a.branch("br",0o000400,top);
+   a.label(end);return;}
+  case "do":{
+   var top2=g.label(),cont=g.label(),end2=g.label();
+   a.label(top2);
+   g.breaks.push(end2);g.continues.push(cont);
+   ccStmt(g,node.body);
+   g.breaks.pop();g.continues.pop();
+   a.label(cont);
+   ccCondJump(g,node.cond,top2,true);
+   a.label(end2);return;}
   case "for":{
-   var fscope=ccScope(scope);
-   if(node.init)ccExec(state,fscope,node.init);
-   while(!node.cond||ccTruthy(ccEval(state,fscope,node.cond))){
-    try{ccExec(state,fscope,node.body);}
-    catch(e){
-     if(e&&e.ccBreak)break;
-     if(!(e&&e.ccContinue))throw e;}
-    if(node.step)ccEval(state,fscope,node.step);
-    ccStep(state);}
-   return;}
+   g.pushScope();
+   if(node.init)ccStmt(g,node.init);
+   var top3=g.label(),cont3=g.label(),end3=g.label();
+   a.label(top3);
+   if(node.cond)ccCondJump(g,node.cond,end3,false);
+   g.breaks.push(end3);g.continues.push(cont3);
+   ccStmt(g,node.body);
+   g.breaks.pop();g.continues.pop();
+   a.label(cont3);
+   if(node.step)ccExpr(g,node.step);
+   a.branch("br",0o000400,top3);
+   a.label(end3);
+   g.popScope();return;}
   case "switch":{
-   var val=ccNum(ccEval(state,scope,node.cond));
+   var t=ccExpr(g,node.cond);
+   g.mov(R(0),DEC(6));
    var stmts=node.body.k==="block"?node.body.stmts:[node.body];
-   var start=-1,def=-1;
-   stmts.forEach(function(s,i){
-    if(s.k==="case"&&ccConstEval(s.value,state.prog)===val&&start<0)
-     start=i;
-    if(s.k==="default")def=i;});
-   if(start<0)start=def;
-   if(start<0)return;
-   var sscope=ccScope(scope);
-   try{
-    for(var i=start;i<stmts.length;i++)ccExec(state,sscope,stmts[i]);
-   }catch(e){if(!(e&&e.ccBreak))throw e;}
+   var end4=g.label(),defL=null,cases=[];
+   stmts.forEach(function(s){
+    if(s.k==="case"){
+     var lab=g.label();s.genLabel=lab;
+     cases.push([ccConstEval(s.value,g.prog),lab]);}
+    if(s.k==="default"){defL=g.label();s.genLabel=defL;}});
+   cases.forEach(function(c){
+    g.cmp(IMM(c[0]&65535),IND(6));
+    a.branch("beq",0o001400,c[1]);});
+   a.branch("br",0o000400,defL||end4);
+   g.pushScope();
+   g.breaks.push(end4);
+   stmts.forEach(function(s){
+    if(s.genLabel)a.label(s.genLabel);
+    ccStmt(g,s);});
+   g.breaks.pop();
+   g.popScope();
+   a.label(end4);
+   g.add(IMM(2),SP);
    return;}
-  case "break":throw{ccBreak:1};
-  case "continue":throw{ccContinue:1};
-  case "return":
-   throw{ccReturn:node.expr?ccEval(state,scope,node.expr):0};
+  case "break":
+   if(g.breaks.length)
+    a.branch("br",0o000400,g.breaks[g.breaks.length-1]);
+   return;
+  case "continue":
+   if(g.continues.length)
+    a.branch("br",0o000400,g.continues[g.continues.length-1]);
+   return;
+  case "return":{
+   if(node.expr){
+    var rt=ccExpr(g,node.expr);
+    var want=ccT(g.func.retType);
+    if(want.base==="struct"&&!want.ptr){
+     // copy into this function's return buffer
+     var sym="Lret"+g.func.name;
+     if(!g.statics[sym]){
+      g.allocData(sym,want,[],null,false);
+      g.statics[sym]=1;}
+     g.mov(R(0),R(2));
+     g.mov(IMM(0),R(1));
+     a.reloc.push({off:(a.words.length-1)*2,sym:sym,pcrel:false});
+     a.lines[a.lines.length-1]="\tmov\t$"+sym+",r1";
+     g.mov(R(1),R(3));
+     var size=ccLayout(g.prog,want,[]);
+     for(var i=0;i<size;i+=2)g.mov(AUTO(2),AUTO(3));
+     g.mov(R(1),R(0));
+    }else g.convert(rt,want);
+   }
+   a.branch("br",0o000400,g.retLabel);
+   return;}
  }
 }
-function ccBuiltin(state,name,args,node){
- var a=args;
- switch(name){
-  case "printf":case "fprintf":{
-   var fmt=name==="printf"?ccPtrStr(a[0]):ccPtrStr(a[1]);
-   var rest=name==="printf"?a.slice(1):a.slice(2);
-   var s=ccFormat(fmt,rest);state.out+=s;return s.length;}
-  case "sprintf":{
-   var s2=ccFormat(ccPtrStr(a[1]),a.slice(2));
-   ccWriteStr(a[0],s2);return s2.length;}
-  case "puts":state.out+=ccPtrStr(a[0])+"\n";return 0;
-  case "putchar":{
-   var c=ccNum(a[0])&255;state.out+=String.fromCharCode(c);return c;}
-  case "getchar":{
-   if(state.inPos>=state.stdin.length)return -1;
-   return state.stdin.charCodeAt(state.inPos++);}
-  case "gets":case "fgets":{
-   if(state.inPos>=state.stdin.length)return 0;
-   var nl=state.stdin.indexOf("\n",state.inPos);
-   var end=nl<0?state.stdin.length:nl;
-   var line=state.stdin.slice(state.inPos,end);
-   if(name==="fgets"){
-    var max=ccNum(a[1])-1;
-    if(line.length>max){line=line.slice(0,max);state.inPos+=max;}
-    else{state.inPos=nl<0?end:end+1;line+="\n";}
-   }else state.inPos=nl<0?end:end+1;
-   ccWriteStr(a[0],line.replace(/\n$/,"")+(name==="fgets"&&line.endsWith("\n")?"\n":""));
-   return a[0];}
-  case "scanf":return ccScanf(state,ccPtrStr(a[0]),a.slice(1));
-  case "exit":throw{ccExit:ccNum(a[0])};
-  case "abort":throw{ccTrap:"Abort",sig:6};
-  case "atoi":return parseInt(ccPtrStr(a[0]),10)||0;
-  case "atol":return parseInt(ccPtrStr(a[0]),10)||0;
-  case "atof":return parseFloat(ccPtrStr(a[0]))||0;
-  case "abs":case "labs":return Math.abs(ccNum(a[0]));
-  case "strlen":return ccPtrStr(a[0]).length;
-  case "strcpy":ccWriteStr(a[0],ccPtrStr(a[1]));return a[0];
-  case "strncpy":{
-   var src=ccPtrStr(a[1]).slice(0,ccNum(a[2]));
-   ccWriteStr(a[0],src);return a[0];}
-  case "strcat":ccWriteStr(a[0],ccPtrStr(a[0])+ccPtrStr(a[1]));
-   return a[0];
-  case "strcmp":{
-   var x=ccPtrStr(a[0]),y=ccPtrStr(a[1]);
-   return x<y?-1:x>y?1:0;}
-  case "strncmp":{
-   var x2=ccPtrStr(a[0]).slice(0,ccNum(a[2])),
-       y2=ccPtrStr(a[1]).slice(0,ccNum(a[2]));
-   return x2<y2?-1:x2>y2?1:0;}
-  case "strchr":{
-   var hay=ccPtrStr(a[0]),ix=hay.indexOf(String.fromCharCode(ccNum(a[1])));
-   if(ix<0)return 0;
-   return ccIsPtr(a[0])?{__ptr:1,arr:a[0].arr,off:a[0].off+ix,et:a[0].et}:
-    ccStrArr(hay.slice(ix));}
-  case "strstr":{
-   var h2=ccPtrStr(a[0]),ix2=h2.indexOf(ccPtrStr(a[1]));
-   if(ix2<0)return 0;
-   return ccIsPtr(a[0])?{__ptr:1,arr:a[0].arr,off:a[0].off+ix2,et:a[0].et}:
-    ccStrArr(h2.slice(ix2));}
-  case "malloc":case "calloc":{
-   var n=name==="malloc"?ccNum(a[0]):ccNum(a[0])*ccNum(a[1]);
-   if(n<0)return 0;
-   var arr=new Array(Math.max(1,n)).fill(0);
-   return{__ptr:1,arr:arr,off:0,et:{base:"char"}};}
-  case "realloc":{
-   var n2=ccNum(a[1]),arr2=new Array(Math.max(1,n2)).fill(0);
-   if(ccIsPtr(a[0])&&a[0].arr)
-    for(var i=0;i<Math.min(n2,a[0].arr.length-a[0].off);i++)
-     arr2[i]=a[0].arr[a[0].off+i];
-   return{__ptr:1,arr:arr2,off:0,et:{base:"char"}};}
-  case "free":return 0;
-  case "rand":
-   state.seed=(state.seed*1103515245+12345)&0x7fffffff;
-   return (state.seed>>16)&0x7fff;
-  case "srand":state.seed=ccNum(a[0])||1;return 0;
-  case "time":return Math.floor(Date.now()/1000);
-  case "isalpha":return /[A-Za-z]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
-  case "isdigit":return /[0-9]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
-  case "isspace":return /\s/.test(String.fromCharCode(ccNum(a[0])))?1:0;
-  case "isupper":return /[A-Z]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
-  case "islower":return /[a-z]/.test(String.fromCharCode(ccNum(a[0])))?1:0;
-  case "toupper":return String.fromCharCode(ccNum(a[0])).toUpperCase().charCodeAt(0);
-  case "tolower":return String.fromCharCode(ccNum(a[0])).toLowerCase().charCodeAt(0);
- }
- if(CC_MATH.indexOf(name)>=0){
-  var x3=ccNum(a[0]),y3=ccNum(a[1]);
-  switch(name){
-   case "sqrt":return Math.sqrt(x3);case "sin":return Math.sin(x3);
-   case "cos":return Math.cos(x3);case "tan":return Math.tan(x3);
-   case "asin":return Math.asin(x3);case "acos":return Math.acos(x3);
-   case "atan":return Math.atan(x3);case "exp":return Math.exp(x3);
-   case "log":return Math.log(x3);case "log10":return Math.log10(x3);
-   case "pow":return Math.pow(x3,y3);case "floor":return Math.floor(x3);
-   case "ceil":return Math.ceil(x3);case "fabs":return Math.abs(x3);
-   case "fmod":return x3%y3;case "sinh":return Math.sinh(x3);
-   case "cosh":return Math.cosh(x3);case "tanh":return Math.tanh(x3);
-  }
- }
- return 0;
+function ccFunction(g,f){
+ var a=g.a;
+ g.func=f;g.localSize=0;g.scopes=[{}];
+ ccCollectLocals(g,f.body);
+ a.sym("_"+f.name,"T",a.here());
+ a.lines.push("\t.globl\t_"+f.name);
+ a.label("_"+f.name);
+ g.mov(R(5),DEC(6));
+ g.mov(SP,R(5));
+ if(g.localSize)g.sub(IMM(g.localSize),SP);
+ // parameters sit above the return address
+ var off=4;
+ f.params.forEach(function(p){
+  if(!p.name)return;
+  var type=p.dims&&p.dims.length?ccPtrTo(p.type):ccT(p.type);
+  g.scopes[0][p.name]={off:off,type:type,dims:[]};
+  off+=ccCat(type)==="double"?8:ccCat(type)==="long"?4:
+   ccCat(type)==="struct"?
+    Math.ceil(ccLayout(g.prog,type,[])/2)*2:2;
+ });
+ g.retLabel=g.label("ret");
+ ccStmt(g,f.body);
+ a.label(g.retLabel);
+ g.mov(R(5),SP);
+ g.mov(AUTO(6),R(5));
+ a.rts();
+ g.func=null;
 }
-function ccScanf(state,fmt,args){
- var ai=0,count=0,i=0;
- function skipWs(){
-  while(state.inPos<state.stdin.length&&
-   /\s/.test(state.stdin[state.inPos]))state.inPos++;}
- while(i<fmt.length){
-  if(/\s/.test(fmt[i])){skipWs();i++;continue;}
-  if(fmt[i]!=="%"){
-   skipWs();
-   if(state.stdin[state.inPos]===fmt[i])state.inPos++;
-   i++;continue;}
-  i++;
-  if(fmt[i]==="%"){skipWs();
-   if(state.stdin[state.inPos]==="%")state.inPos++;i++;continue;}
-  while(i<fmt.length&&/[0-9hl]/.test(fmt[i]))i++;
-  var conv=fmt[i++],target=args[ai++];
-  if(conv==="c"){
-   if(state.inPos>=state.stdin.length)return count||-1;
-   var ch=state.stdin.charCodeAt(state.inPos++);
-   if(ccIsPtr(target)&&target.arr)target.arr[target.off]=ch;
-   else if(ccIsPtr(target)&&target.ref)target.ref.set(ch);
-   count++;continue;}
-  skipWs();
-  if(state.inPos>=state.stdin.length)return count||-1;
-  var rest=state.stdin.slice(state.inPos),m=null;
-  if(conv==="s")m=rest.match(/^\S+/);
-  else if(conv==="d"||conv==="i")m=rest.match(/^[+-]?\d+/);
-  else if(conv==="u")m=rest.match(/^\d+/);
-  else if(conv==="x")m=rest.match(/^[+-]?(0[xX])?[0-9a-fA-F]+/);
-  else if(conv==="o")m=rest.match(/^[+-]?[0-7]+/);
-  else if("fFeEgG".indexOf(conv)>=0)
-   m=rest.match(/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/);
-  if(!m)return count;
-  state.inPos+=m[0].length;
-  if(conv==="s")ccWriteStr(target,m[0]);
-  else{
-   var val=conv==="x"?parseInt(m[0],16):
-    conv==="o"?parseInt(m[0],8):
-    "fFeEgG".indexOf(conv)>=0?parseFloat(m[0]):parseInt(m[0],10);
-   if(ccIsPtr(target)&&target.arr)target.arr[target.off]=val;
-   else if(ccIsPtr(target)&&target.ref)target.ref.set(val);
-  }
-  count++;
- }
- return count;
-}
-function ccRunProgram(prog,libs,argv,stdin){
- var state={prog:prog,out:"",stdin:stdin||"",inPos:0,steps:0,depth:0,
-  seed:1,statics:{},curFunc:"",globals:ccScope(null)};
- Object.keys(prog.enums).forEach(function(e){
-  state.globals.vars[e]={v:prog.enums[e],type:{base:"int"}};});
- prog.globals.forEach(function(g){
-  state.globals.vars[g.name]=
-   {v:ccInitValue(state,state.globals,g),type:g.type};});
- var argvArr=argv.map(function(s){return ccStrArr(s);});
- var argvPtr={__ptr:1,arr:argvArr,off:0,et:{base:"char",ptr:1}};
- var status=0;
- try{
-  var main=prog.funcs.main;
-  var margs=[];
-  if(main.params.length>=1)margs.push(argv.length);
-  if(main.params.length>=2)margs.push(argvPtr);
-  if(main.params.length>=3)margs.push(0);
-  status=ccCallFunc(state,main,margs);
- }catch(e){
-  if(e&&e.ccExit!==undefined)status=e.ccExit;
-  else throw e;
- }
- return{out:state.out,status:status&255};
-}
-// a.out file format: pdp-11 header, magic 0407, then the program
-function ccEncodePayload(payload){
- var json=JSON.stringify(payload),s="";
- for(var i=0;i<json.length;i++)
-  s+=String.fromCharCode((json.charCodeAt(i)^0x5a)&255);
- return s;
-}
-function ccDecodePayload(content){
- if(!content||content.length<20)return null;
- if((content.charCodeAt(0)&255)!==0x07||
-    (content.charCodeAt(1)&255)!==0x01)return null;
- var len=(content.charCodeAt(16)&255)|
-  ((content.charCodeAt(17)&255)<<8)|
-  ((content.charCodeAt(18)&255)<<16)|
-  ((content.charCodeAt(19)&255)<<24);
- if(len<=0||20+len>content.length)return null;
- var json="";
- for(var i=0;i<len;i++)
-  json+=String.fromCharCode((content.charCodeAt(20+i)&255)^0x5a);
- try{return JSON.parse(json);}catch(e){return null;}
-}
-function ccMakeAout(payload,srcLen){
- var enc=ccEncodePayload(payload);
- var textSize=Math.max(64,Math.min(8192,srcLen*2));
- function word(n){return String.fromCharCode(n&255,(n>>8)&255);}
- var header=word(0o407)+word(textSize)+word(64)+word(0)+
-  word(0)+word(0)+word(0)+word(0);
- var len=enc.length;
- var lenBytes=String.fromCharCode(len&255,(len>>8)&255,
-  (len>>16)&255,(len>>24)&255);
- // fake text segment after the payload, so od sees a real-ish file
- var seed=srcLen+7,text="";
- for(var i=0;i<textSize;i++){
-  seed=(seed*1103515245+12345)&0x7fffffff;
-  text+=String.fromCharCode((seed>>8)&255);}
- return header+lenBytes+enc+text;
+function ccCompileObject(prog){
+ var g=ccGen(prog);
+ prog.globals.forEach(function(d){
+  g.globals[d.name]={type:ccT(d.type),dims:d.dims||[]};});
+ prog.globals.forEach(function(d){
+  var info=g.allocData("_"+d.name,d.type,d.dims,d.init,true);
+  g.globals[d.name]=info;});
+ Object.keys(prog.funcs).forEach(function(name){
+  ccFunction(g,prog.funcs[name]);});
+ g.emitStrings();
+ var obj=g.a.finish();
+ // undefined names the linker must find
+ var defined={};
+ obj.syms.forEach(function(s){defined[s.name]=1;});
+ var undef={};
+ obj.treloc.concat(obj.dreloc).forEach(function(r){
+  if(!defined[r.sym])undef[r.sym]=1;});
+ Object.keys(undef).forEach(function(n){
+  obj.syms.push({name:n,type:"U",value:0});});
+ obj.needLibc=g.needLibc;
+ return obj;
 }
 function ccAsm(prog,srcName){
- var out="/ "+srcName+"\n",labels=[],ln=0;
- function collectStrings(node){
-  ccWalk(node,function(n){
-   if(n.k==="str"&&labels.indexOf(n.v)<0)labels.push(n.v);});}
- Object.keys(prog.funcs).forEach(function(fname){
-  var f=prog.funcs[fname];
-  collectStrings(f.body);
-  out+="\t.globl\t_"+fname+"\n_"+fname+":\n";
-  out+="\tmov\tr5,-(sp)\n\tmov\tsp,r5\n";
-  var calls=[];
-  ccWalk(f.body,function(n){
-   if(n.k==="call"&&n.callee.k==="id")calls.push(n.callee.name);});
-  calls.forEach(function(c){out+="\tjsr\tpc,_"+c+"\n";});
-  out+="\tmov\t(sp)+,r5\n\trts\tpc\n";
+ var obj=ccCompileObject(prog);
+ return "/ "+srcName+"\n"+obj.asm;
+}
+// ---- libc, written in C and compiled by cc itself, the
+// way it should be. only the trap stubs and crt0 are asm.
+var CC_LIBC=[
+"int errno;",
+"int stdin=0; int stdout=1; int stderr=2;",
+"char *environ;",
+"static char _obuf[512]; static int _olen;",
+"static int _outfd; static char *_outstr; static int _outpos;",
+"static int _unget; static int _seed=1;",
+"int write(); int read(); int brk();",
+"static _flush(){ if(_olen){ write(_outfd,_obuf,_olen); _olen=0; } }",
+"static _putc(c) int c; {",
+" if(_outstr){ _outstr[_outpos++]=c; return c; }",
+" _obuf[_olen++]=c; if(_olen>=512||c=='\\n')_flush(); return c; }",
+"static _puts2(s) char *s; { int n; n=0;",
+" while(*s){ _putc(*s++); n++; } return n; }",
+"static _pad(n,c) int n; int c; { while(n-->0)_putc(c); }",
+"static _num(v,base,uns,upper) long v; int base; int uns; int upper; {",
+" char buf[34]; int i; unsigned long u; int neg;",
+" neg=0; if(!uns&&v<0){ neg=1; u=-v; } else u=v;",
+" i=0; if(u==0)buf[i++]='0';",
+" while(u){ int d; d=u%base; u=u/base;",
+"  buf[i++]=d<10?'0'+d:(upper?'A':'a')+d-10; }",
+" if(neg)buf[i++]='-';",
+" { int n; n=i; while(i>0)_putc(buf[--i]); return n; } }",
+"static _fnum(v,prec,conv) double v; int prec; int conv; {",
+" int n; n=0;",
+" if(v<0){ _putc('-'); n++; v=-v; }",
+" if(conv=='e'||conv=='E'){ int e; e=0;",
+"  if(v!=0){ while(v>=10){ v=v/10; e++; }",
+"   while(v<1){ v=v*10; e--; } }",
+"  n+=_fnum(v,prec,'f');",
+"  _putc(conv); n++;",
+"  if(e<0){ _putc('-'); e=-e; } else _putc('+'); n++;",
+"  _putc('0'+e/10); _putc('0'+e%10); return n+2; }",
+" if(conv=='g'||conv=='G'){",
+"  if(v!=0&&(v>=1000000||v<0.0001))",
+"   return n+_fnum(v,prec>0?prec-1:5,conv=='g'?'e':'E');",
+"  { char buf[64]; int i; int p;",
+"    p=prec>0?prec:6;",
+"    /* print fixed, then trim in place is hard; use prec */",
+"    return n+_fnum(v,p,'f'); } }",
+" { long ip; double frac; int i;",
+"   ip=v; frac=v-ip;",
+"   if(prec>0){ double add; add=0.5;",
+"    for(i=0;i<prec;i++)add=add/10;",
+"    frac=frac+add;",
+"    if(frac>=1){ ip++; frac=frac-1; } }",
+"   else if(frac>=0.5)ip++;",
+"   n+=_num(ip,10,0,0);",
+"   if(prec>0){ _putc('.'); n++;",
+"    for(i=0;i<prec;i++){ int d; frac=frac*10; d=frac;",
+"     if(d>9)d=9; _putc('0'+d); n++; frac=frac-d; } }",
+"   return n; } }",
+"static _doprint(fmt,ap) char *fmt; int *ap; {",
+" int n; n=0;",
+" while(*fmt){",
+"  if(*fmt!='%'){ _putc(*fmt++); n++; continue; }",
+"  fmt++;",
+"  if(*fmt=='%'){ _putc('%'); n++; fmt++; continue; }",
+"  { int left; int zero; int plus; int space; int alt;",
+"    int width; int prec; int lng; int conv;",
+"    left=zero=plus=space=alt=0; width=0; prec=-1; lng=0;",
+"    while(*fmt=='-'||*fmt=='+'||*fmt==' '||*fmt=='0'||*fmt=='#'){",
+"     if(*fmt=='-')left=1; if(*fmt=='0')zero=1;",
+"     if(*fmt=='+')plus=1; if(*fmt==' ')space=1;",
+"     if(*fmt=='#')alt=1; fmt++; }",
+"    if(*fmt=='*'){ width=*ap++; fmt++;",
+"     if(width<0){ left=1; width=-width; } }",
+"    else while(*fmt>='0'&&*fmt<='9')",
+"     width=width*10+*fmt++-'0';",
+"    if(*fmt=='.'){ fmt++; prec=0;",
+"     if(*fmt=='*'){ prec=*ap++; fmt++; }",
+"     else while(*fmt>='0'&&*fmt<='9')",
+"      prec=prec*10+*fmt++-'0'; }",
+"    while(*fmt=='h'||*fmt=='l'){ if(*fmt=='l')lng=1; fmt++; }",
+"    conv=*fmt++;",
+"    if(conv=='s'){ char *s; int len; int i;",
+"     s=(char*)*ap++; if(!s)s=\"(null)\";",
+"     len=0; while(s[len]&&(prec<0||len<prec))len++;",
+"     if(!left)_pad(width-len,' ');",
+"     for(i=0;i<len;i++)_putc(s[i]);",
+"     if(left)_pad(width-len,' ');",
+"     n+=width>len?width:len; continue; }",
+"    if(conv=='c'){ int c; c=*ap++;",
+"     if(!left)_pad(width-1,' ');",
+"     _putc(c); if(left)_pad(width-1,' ');",
+"     n+=width>1?width:1; continue; }",
+"    if(conv=='f'||conv=='F'||conv=='e'||conv=='E'||",
+"       conv=='g'||conv=='G'){ double d; int *dp; int i;",
+"     dp=(int*)&d;",
+"     for(i=0;i<4;i++)dp[i]=ap[i];",
+"     ap+=4;",
+"     /* width for floats: print, no padding bookkeeping */",
+"     n+=_fnum(d,prec<0?6:prec,conv); continue; }",
+"    if(conv=='d'||conv=='i'||conv=='u'||conv=='o'||",
+"       conv=='x'||conv=='X'||conv=='p'){",
+"     long v; int base; int uns;",
+"     if(lng){ int hi; int lo; hi=*ap++; lo=*ap++;",
+"      v=((long)hi<<16)|(lo&65535); }",
+"     else if(conv=='u'||conv=='o'||conv=='x'||conv=='X'||conv=='p')",
+"      v=*ap++&65535;",
+"     else v=*ap++;",
+"     base=conv=='o'?8:(conv=='x'||conv=='X'||conv=='p')?16:10;",
+"     uns=conv!='d'&&conv!='i';",
+"     { char tmp[40]; int savefd; char *savestr; int savepos;",
+"       int len; int i;",
+"       savefd=_outfd; savestr=_outstr; savepos=_outpos;",
+"       _outstr=tmp; _outpos=0;",
+"       if(alt&&conv=='o'&&v)_putc('0');",
+"       if(alt&&(conv=='x'||conv=='X')&&v){",
+"        _putc('0'); _putc(conv); }",
+"       if(!uns&&v>=0&&plus)_putc('+');",
+"       else if(!uns&&v>=0&&space)_putc(' ');",
+"       _num(v,base,uns,conv=='X');",
+"       len=_outpos;",
+"       _outfd=savefd; _outstr=savestr; _outpos=savepos;",
+"       if(!left&&!zero)_pad(width-len,' ');",
+"       if(!left&&zero){",
+"        i=0;",
+"        if(tmp[0]=='-'||tmp[0]=='+'||tmp[0]==' '){",
+"         _putc(tmp[0]); i=1; }",
+"        _pad(width-len,'0');",
+"        for(;i<len;i++)_putc(tmp[i]);",
+"       }else for(i=0;i<len;i++)_putc(tmp[i]);",
+"       if(left)_pad(width-len,' ');",
+"       n+=width>len?width:len; }",
+"     continue; }",
+"    _putc('%'); _putc(conv); n+=2;",
+"  }",
+" }",
+" return n; }",
+"printf(fmt) char *fmt; { int n;",
+" _outfd=1; _outstr=0; _olen=0;",
+" n=_doprint(fmt,(int*)&fmt+1); _flush(); return n; }",
+"fprintf(fd,fmt) int fd; char *fmt; { int n;",
+" _outfd=fd; _outstr=0; _olen=0;",
+" n=_doprint(fmt,(int*)&fmt+1); _flush(); return n; }",
+"sprintf(s,fmt) char *s; char *fmt; { int n;",
+" _outstr=s; _outpos=0;",
+" n=_doprint(fmt,(int*)&fmt+1);",
+" s[_outpos]=0; _outstr=0; return n; }",
+"puts(s) char *s; { _outfd=1; _outstr=0; _olen=0;",
+" _puts2(s); _putc('\\n'); _flush(); return 0; }",
+"putchar(c) int c; { _outfd=1; _outstr=0; _olen=0;",
+" _putc(c); _flush(); return c; }",
+"getchar(){ char c; if(_unget){ int u; u=_unget; _unget=0;",
+"  return u; }",
+" if(read(0,&c,1)<=0)return -1; return c&255; }",
+"static _ungetc(c) int c; { _unget=c; }",
+"gets(s) char *s; { int c; int i; i=0;",
+" while((c=getchar())>=0&&c!='\\n')s[i++]=c;",
+" if(i==0&&c<0)return 0; s[i]=0; return s; }",
+"fgets(s,n,fd) char *s; int n; int fd; { int c; int i; i=0;",
+" while(i<n-1&&(c=getchar())>=0){ s[i++]=c;",
+"  if(c=='\\n')break; }",
+" if(i==0)return 0; s[i]=0; return s; }",
+"scanf(fmt) char *fmt; { int *ap; int count; int c;",
+" ap=(int*)&fmt+1; count=0;",
+" while(*fmt){",
+"  if(*fmt==' '||*fmt=='\\t'||*fmt=='\\n'){ fmt++;",
+"   while((c=getchar())==' '||c=='\\t'||c=='\\n');",
+"   if(c>=0)_ungetc(c); continue; }",
+"  if(*fmt!='%'){ c=getchar();",
+"   if(c!=*fmt){ if(c>=0)_ungetc(c); return count; }",
+"   fmt++; continue; }",
+"  fmt++;",
+"  if(*fmt=='%'){ c=getchar(); fmt++; continue; }",
+"  { int lng; int conv; lng=0;",
+"    while(*fmt>='0'&&*fmt<='9')fmt++;",
+"    while(*fmt=='h'||*fmt=='l'){ if(*fmt=='l')lng=1; fmt++; }",
+"    conv=*fmt++;",
+"    if(conv=='c'){ char *p; c=getchar();",
+"     if(c<0)return count?count:-1;",
+"     p=(char*)*ap++; *p=c; count++; continue; }",
+"    while((c=getchar())==' '||c=='\\t'||c=='\\n');",
+"    if(c<0)return count?count:-1;",
+"    if(conv=='s'){ char *p; int i; p=(char*)*ap++; i=0;",
+"     while(c>=' '){ p[i++]=c; c=getchar(); }",
+"     p[i]=0; if(c>=0)_ungetc(c); count++; continue; }",
+"    { int neg; int base; long v; int any;",
+"      neg=0; base=10; v=0; any=0;",
+"      if(c=='-'||c=='+'){ neg=c=='-'; c=getchar(); }",
+"      if(conv=='x'||conv=='X'){ base=16;",
+"       if(c=='0'){ c=getchar();",
+"        if(c=='x'||c=='X')c=getchar(); } }",
+"      if(conv=='o')base=8;",
+"      if(conv=='f'||conv=='e'||conv=='g'){",
+"       char buf[64]; int i; double d;",
+"       i=0; if(neg)buf[i++]='-';",
+"       while((c>='0'&&c<='9')||c=='.'||c=='e'||c=='E'||",
+"             c=='+'||c=='-'){ buf[i++]=c; c=getchar(); }",
+"       buf[i]=0; if(c>=0)_ungetc(c);",
+"       d=atof(buf);",
+"       if(lng){ double *p; p=(double*)*ap++; *p=d; }",
+"       else{ float *p; p=(float*)*ap++; *p=d; }",
+"       count++; continue; }",
+"      while(1){ int d;",
+"       if(c>='0'&&c<='9')d=c-'0';",
+"       else if(c>='a'&&c<='f')d=c-'a'+10;",
+"       else if(c>='A'&&c<='F')d=c-'A'+10;",
+"       else break;",
+"       if(d>=base)break;",
+"       v=v*base+d; any=1; c=getchar(); }",
+"      if(c>=0)_ungetc(c);",
+"      if(!any)return count;",
+"      if(neg)v=-v;",
+"      if(lng){ long *p; p=(long*)*ap++; *p=v; }",
+"      else{ int *p; p=(int*)*ap++; *p=v; }",
+"      count++; }",
+"  }",
+" }",
+" return count; }",
+"atoi(s) char *s; { int neg; int v; neg=0; v=0;",
+" while(*s==' '||*s=='\\t')s++;",
+" if(*s=='-'||*s=='+'){ neg=*s=='-'; s++; }",
+" while(*s>='0'&&*s<='9')v=v*10+*s++-'0';",
+" return neg?-v:v; }",
+"atol(s) char *s; { int neg; long v; neg=0; v=0;",
+" while(*s==' '||*s=='\\t')s++;",
+" if(*s=='-'||*s=='+'){ neg=*s=='-'; s++; }",
+" while(*s>='0'&&*s<='9')v=v*10+*s++-'0';",
+" return neg?-v:v; }",
+"atof(s) char *s; { int neg; double v; double f;",
+" neg=0; v=0; f=0.1;",
+" while(*s==' '||*s=='\\t')s++;",
+" if(*s=='-'||*s=='+'){ neg=*s=='-'; s++; }",
+" while(*s>='0'&&*s<='9')v=v*10+*s++-'0';",
+" if(*s=='.'){ s++;",
+"  while(*s>='0'&&*s<='9'){ v=v+(*s++-'0')*f; f=f/10; } }",
+" if(*s=='e'||*s=='E'){ int e; int en; s++; e=0; en=0;",
+"  if(*s=='-'||*s=='+'){ en=*s=='-'; s++; }",
+"  while(*s>='0'&&*s<='9')e=e*10+*s++-'0';",
+"  while(e-->0)v=en?v/10:v*10; }",
+" return neg?-v:v; }",
+"abs(x) int x; { return x<0?-x:x; }",
+"labs(x) long x; { return x<0?-x:x; }",
+"strlen(s) char *s; { int n; n=0; while(s[n])n++; return n; }",
+"strcpy(d,s) char *d; char *s; { char *r; r=d;",
+" while(*d++=*s++); return r; }",
+"strncpy(d,s,n) char *d; char *s; int n; { char *r; r=d;",
+" while(n>0&&*s){ *d++=*s++; n--; }",
+" while(n-->0)*d++=0; return r; }",
+"strcat(d,s) char *d; char *s; { char *r; r=d;",
+" while(*d)d++; while(*d++=*s++); return r; }",
+"strcmp(a,b) char *a; char *b; {",
+" while(*a&&*a==*b){ a++; b++; }",
+" return (*a&255)-(*b&255); }",
+"strncmp(a,b,n) char *a; char *b; int n; {",
+" while(n>0&&*a&&*a==*b){ a++; b++; n--; }",
+" if(n==0)return 0; return (*a&255)-(*b&255); }",
+"strchr(s,c) char *s; int c; {",
+" while(*s){ if(*s==c)return s; s++; }",
+" return c==0?s:0; }",
+"strstr(a,b) char *a; char *b; { int i; int j;",
+" if(!*b)return a;",
+" for(i=0;a[i];i++){",
+"  for(j=0;b[j]&&a[i+j]==b[j];j++);",
+"  if(!b[j])return a+i; }",
+" return 0; }",
+"static char *_brkcur;",
+"extern int _end;",
+"sbrk(n) int n; { char *old;",
+" if(!_brkcur)_brkcur=(char*)&_end;",
+" old=_brkcur;",
+" if(brk(_brkcur+n)<0)return -1;",
+" _brkcur+=n; return old; }",
+"static int *_freelist;",
+"malloc(n) int n; { int *p; int *prev; int want;",
+" if(n<=0)n=2;",
+" want=(n+5)/2*2;",
+" prev=0; p=_freelist;",
+" while(p){",
+"  if(p[0]>=want){",
+"   if(p[0]>=want+8){ int *rest;",
+"    rest=(int*)((char*)p+want+4);",
+"    rest[0]=p[0]-want-4; rest[1]=p[1];",
+"    if(prev)prev[1]=(int)rest; else _freelist=rest;",
+"    p[0]=want;",
+"   }else{",
+"    if(prev)prev[1]=p[1]; else _freelist=(int*)p[1]; }",
+"   return (char*)p+4; }",
+"  prev=p; p=(int*)p[1]; }",
+" p=(int*)sbrk(want+4);",
+" if(p==(int*)-1)return 0;",
+" p[0]=want; return (char*)p+4; }",
+"free(p) char *p; { int *b;",
+" if(!p)return;",
+" b=(int*)(p-4); b[1]=(int)_freelist; _freelist=b; }",
+"calloc(n,m) int n; int m; { char *p; int i; int total;",
+" total=n*m; p=malloc(total);",
+" if(p)for(i=0;i<total;i++)p[i]=0;",
+" return p; }",
+"realloc(p,n) char *p; int n; { char *q; int i; int old;",
+" if(!p)return malloc(n);",
+" q=malloc(n); if(!q)return 0;",
+" old=((int*)(p-4))[0];",
+" for(i=0;i<n&&i<old;i++)q[i]=p[i];",
+" free(p); return q; }",
+"srand(x) int x; { _seed=x; }",
+"rand(){ _seed=_seed*1103515245+12345;",
+" return (_seed>>16)&32767; }",
+"isalpha(c) int c; { return (c>='a'&&c<='z')||(c>='A'&&c<='Z'); }",
+"isdigit(c) int c; { return c>='0'&&c<='9'; }",
+"isspace(c) int c; { return c==' '||c=='\\t'||c=='\\n'||c=='\\r'; }",
+"isupper(c) int c; { return c>='A'&&c<='Z'; }",
+"islower(c) int c; { return c>='a'&&c<='z'; }",
+"toupper(c) int c; { return islower(c)?c-32:c; }",
+"tolower(c) int c; { return isupper(c)?c+32:c; }",
+"perror(s) char *s; { _outfd=2; _outstr=0; _olen=0;",
+" if(s&&*s){ _puts2(s); _puts2(\": \"); }",
+" _puts2(\"error\"); _putc('\\n'); _flush(); }",
+"isatty(fd) int fd; { return ioctl(fd,0,0)>=0; }",
+"sleep(n) int n; { alarm(n); pause(); return 0; }",
+"/* long helpers, called with ordinary arguments.",
+"   built from words, so they never call themselves */",
+"__lmul(a,b) long a; long b; {",
+" int *pa; int *pb; int *pr; long r; int i; int j;",
+" unsigned int carry;",
+" pa=(int*)&a; pb=(int*)&b; pr=(int*)&r;",
+" pr[0]=0; pr[1]=0;",
+" /* byte at a time: products fit in a word */",
+" { char *ca; char *cb; char *cr; int off[4];",
+"   ca=(char*)&a; cb=(char*)&b; cr=(char*)&r;",
+"   /* high word first, little endian words: the least",
+"      significant byte sits at offset 2 */",
+"   off[0]=2; off[1]=3; off[2]=0; off[3]=1;",
+"   for(i=0;i<4;i++)cr[i]=0;",
+"   for(i=0;i<4;i++)for(j=0;j<4-i;j++){",
+"    int ai; int bj; int k; int t;",
+"    ai=ca[off[i]]&255; bj=cb[off[j]]&255;",
+"    if(!ai||!bj)continue;",
+"    t=ai*bj; k=i+j;",
+"    while(t&&k<4){ int cur;",
+"     cur=(cr[off[k]]&255)+(t&255);",
+"     cr[off[k]]=cur&255; t=(t>>8)+(cur>>8); k++; } } }",
+" return r; }",
+"static unsigned long _ldivmod(a,b,rem) unsigned long a;",
+" unsigned long b; int rem; {",
+" unsigned long q; unsigned long r; int i; int *pa;",
+" q=0; r=0; pa=(int*)&a;",
+" for(i=31;i>=0;i--){ int bit;",
+"  bit=i>=16?(pa[0]>>(i-16))&1:(pa[1]>>i)&1;",
+"  r=r+r+bit;",
+"  if(r>=b){ int *pq; r=r-b;",
+"   pq=(int*)&q;",
+"   if(i>=16)pq[0]=pq[0]|(1<<(i-16));",
+"   else pq[1]=pq[1]|(1<<i); } }",
+" return rem?r:q; }",
+"__ldiv(a,b) long a; long b; {",
+" unsigned long ua; unsigned long ub; long q;",
+" if(b==0){ int z; z=0; return a/z; }",
+" ua=a<0?-a:a; ub=b<0?-b:b;",
+" q=_ldivmod(ua,ub,0);",
+" return (a<0)!=(b<0)?-q:q; }",
+"__lrem(a,b) long a; long b; {",
+" unsigned long ua; unsigned long ub; long r;",
+" if(b==0){ int z; z=0; return a/z; }",
+" ua=a<0?-a:a; ub=b<0?-b:b;",
+" r=_ldivmod(ua,ub,1);",
+" return a<0?-r:r; }",
+"__lshl(a,n) long a; int n; {",
+" while(n-->0)a=a+a; return a; }",
+"__lashr(a,n) long a; int n; { int i; int *p;",
+" p=(int*)&a;",
+" for(i=0;i<n;i++){ int hi; int lo; hi=p[0]; lo=p[1];",
+"  p[1]=((hi&1)<<15)|((lo>>1)&32767);",
+"  p[0]=(hi>>1)|(hi&32768); }",
+" return a; }",
+"__lshr(a,n) unsigned long a; int n; { int i; int *p;",
+" p=(int*)&a;",
+" for(i=0;i<n;i++){ int hi; int lo; hi=p[0]; lo=p[1];",
+"  p[1]=((hi&1)<<15)|((lo>>1)&32767);",
+"  p[0]=(hi>>1)&32767; }",
+" return a; }",
+"/* mathematics */",
+"fabs(x) double x; { return x<0?-x:x; }",
+"floor(x) double x; { long i; i=x;",
+" return x<0&&x!=i?i-1:i; }",
+"ceil(x) double x; { long i; i=x;",
+" return x>0&&x!=i?i+1:i; }",
+"fmod(x,y) double x; double y; { long q;",
+" q=x/y; return x-q*y; }",
+"sqrt(x) double x; { double g; int i;",
+" if(x<=0)return 0;",
+" g=x>1?x:1;",
+" for(i=0;i<60;i++)g=(g+x/g)/2;",
+" return g; }",
+"exp(x) double x; { double s; double t; int i;",
+" s=1; t=1;",
+" for(i=1;i<40;i++){ t=t*x/i; s=s+t; }",
+" return s; }",
+"log(x) double x; { double s; double t; double y; int i;",
+" int e; e=0;",
+" if(x<=0)return 0;",
+" while(x>2){ x=x/2; e++; }",
+" while(x<0.5){ x=x*2; e--; }",
+" y=(x-1)/(x+1); s=0; t=y;",
+" for(i=1;i<40;i+=2){ s=s+t/i; t=t*y*y; }",
+" return 2*s+e*0.693147180559945; }",
+"log10(x) double x; { return log(x)/2.302585092994046; }",
+"pow(x,y) double x; double y; { long n; double r; int i;",
+" n=y;",
+" if(y==n){ r=1;",
+"  if(n>=0)for(i=0;i<n;i++)r=r*x;",
+"  else for(i=0;i<-n;i++)r=r/x;",
+"  return r; }",
+" return exp(y*log(x)); }",
+"static double _reduce(x) double x; {",
+" while(x>3.141592653589793)x=x-6.283185307179586;",
+" while(x<-3.141592653589793)x=x+6.283185307179586;",
+" return x; }",
+"sin(x) double x; { double s; double t; int i;",
+" x=_reduce(x); s=x; t=x;",
+" for(i=3;i<30;i+=2){ t=-t*x*x/((i-1)*i); s=s+t; }",
+" return s; }",
+"cos(x) double x; { double s; double t; int i;",
+" x=_reduce(x); s=1; t=1;",
+" for(i=2;i<30;i+=2){ t=-t*x*x/((i-1)*i); s=s+t; }",
+" return s; }",
+"tan(x) double x; { return sin(x)/cos(x); }",
+"atan(x) double x; { double s; double t; int i; int inv;",
+" inv=0;",
+" if(x>1){ x=1/x; inv=1; }",
+" if(x<-1){ x=1/x; inv=-1; }",
+" s=x; t=x;",
+" for(i=3;i<60;i+=2){ t=-t*x*x; s=s+t/i; }",
+" if(inv==1)return 1.570796326794897-s;",
+" if(inv==-1)return -1.570796326794897-s;",
+" return s; }",
+"asin(x) double x; { return atan(x/sqrt(1-x*x)); }",
+"acos(x) double x; { return 1.570796326794897-asin(x); }",
+"sinh(x) double x; { return (exp(x)-exp(-x))/2; }",
+"cosh(x) double x; { return (exp(x)+exp(-x))/2; }",
+"tanh(x) double x; { double e; e=exp(2*x);",
+" return (e-1)/(e+1); }"
+].join("\n");
+// trap stubs. r0 carries the first argument, the rest sit
+// inline after the trap, reached through sys 0 and a block
+// in data. carry set means error, errno in r0.
+var CC_STUBS=[
+ // name, trap, inline args after r0
+ ["exit",1,0],["fork",2,0],["read",3,2],["write",4,2],
+ ["open",5,1],["close",6,0],["wait",7,0],["creat",8,1],
+ ["link",9,1],["unlink",10,0],["exec",11,1],["chdir",12,0],
+ ["time",13,0],["mknod",14,2],["chmod",15,1],["chown",16,2],
+ ["brk",17,0],["stat",18,1],["lseek",19,3],["getpid",20,0],
+ ["mount",21,2],["umount",22,0],["setuid",23,0],
+ ["getuid",24,0],["stime",25,2],["ptrace",26,3],
+ ["alarm",27,0],["fstat",28,1],["pause",29,0],
+ ["utime",30,1],["stty",31,1],["gtty",32,1],
+ ["access",33,1],["nice",34,0],["ftime",35,0],
+ ["sync",36,0],["kill",37,1],["dup",41,0],["pipe",42,0],
+ ["times",43,0],["profil",44,3],["setgid",46,0],
+ ["getgid",47,0],["signal",48,1],["acct",51,0],
+ ["phys",52,2],["lock",53,0],["ioctl",54,2],
+ ["exece",59,2],["umask",60,0],["chroot",61,0]
+];
+function ccStubObject(){
+ var a=pdpAsm();
+ // crt0 first: it is the entry, text address zero.
+ a.sym("_start","T",0);
+ a.label("_start");
+ a.raw(0o170011,"setd");
+ a.raw(0o170012,"setl");
+ // stack: argc, argv..., 0, envp..., 0, strings
+ a.ins2("mov",0o010000,IND(6),R(0)); // argc
+ a.ins2("mov",0o010000,SP,R(1));
+ a.ins2("add",0o060000,IMM(2),R(1)); // argv
+ a.ins2("mov",0o010000,R(1),R(2));
+ a.ins2("mov",0o010000,R(0),R(3));
+ a.ins1("asl",0o006300,R(3));
+ a.ins2("add",0o060000,R(3),R(2));
+ a.ins2("add",0o060000,IMM(2),R(2)); // envp
+ a.ins2("mov",0o010000,R(2),REL("_environ"));
+ a.ins2("mov",0o010000,R(2),DEC(6));
+ a.ins2("mov",0o010000,R(1),DEC(6));
+ a.ins2("mov",0o010000,R(0),DEC(6));
+ a.jsr(REL("_main"));
+ a.ins2("mov",0o010000,R(0),DEC(6));
+ a.jsr(REL("_exit"));
+ a.raw(0o104401,"sys\texit");
+ CC_STUBS.forEach(function(st){
+  var name=st[0],num=st[1],inline=st[2];
+  var block="Lsys"+name;
+  a.sym("_"+name,"T",a.here());
+  a.lines.push("\t.globl\t_"+name);
+  a.label("_"+name);
+  a.ins2("mov",0o010000,R(5),DEC(6));
+  a.ins2("mov",0o010000,SP,R(5));
+  if(name==="wait"||name==="pipe"||name==="time"||
+     name==="fork"||name==="getpid"){
+   // no r0 argument, or a pointer the stub keeps
+  }else{
+   a.ins2("mov",0o010000,IDX(4,5),R(0));
+  }
+  for(var i=0;i<inline;i++){
+   var argOff=6+i*2;
+   if(name==="lseek"&&i===0){
+    // long offset: high word inline first, then low.
+    // the caller pushed high at 6(r5), low at 8(r5),
+    // whence at 10(r5), which is the order wanted.
+   }
+   a.ins2("mov",0o010000,IDX(argOff,5),
+    {mode:6,reg:7,ext:0,sym:block+"+"+(2+i*2),
+     pcrel:true,s:block+"+"+(2+i*2)});
+   // the extension word needs the block address patched
+   a.reloc[a.reloc.length-1]=
+    {off:(a.words.length-1)*2,sym:block,pcrel:true};
+   a.words[a.words.length-1]=2+i*2;
+  }
+  a.raw(0o104400,"sys\tindir");
+  var at=a.words.length;a.words.push(0);
+  a.reloc.push({off:at*2,sym:block,pcrel:false});
+  a.lines.push("\t.word\t"+block);
+  var ok=a.here()+4; // bcc over the error path, roughly
+  a.raw(0o103000,"bcc\t1f");
+  var bccAt=a.words.length-1;
+  a.ins2("mov",0o010000,R(0),REL("_errno"));
+  a.ins2("mov",0o010000,IMM(65535),R(0));
+  var doneAt=a.words.length;
+  a.raw(0o000400,"br\t2f");
+  var brAt=a.words.length-1;
+  a.lines.push("1:");
+  var oneAt=a.here();
+  if(name==="wait"){
+   a.ins1("tst",0o005700,IDX(4,5));
+   a.raw(0o001400,"beq\t3f");
+   var beqAt=a.words.length-1;
+   a.ins2("mov",0o010000,R(1),IDXD(4,5));
+   a.lines.push("3:");
+   a.words[beqAt]|=((a.here()-(beqAt*2+2))/2)&255;
+  }
+  if(name==="pipe"){
+   a.ins2("mov",0o010000,R(0),IDXD(4,5));
+   a.ins2("mov",0o010000,R(1),R(2));
+   a.ins2("mov",0o010000,IDX(4,5),R(0));
+   a.ins2("mov",0o010000,R(2),IDX(2,0));
+   a.ins1("clr",0o005000,R(0));
+  }
+  if(name==="fork"){
+   a.ins1("tst",0o005700,R(1));
+   a.raw(0o001400,"beq\t3f");
+   var beq2=a.words.length-1;
+   a.ins1("clr",0o005000,R(0)); // the child sees zero
+   a.lines.push("3:");
+   a.words[beq2]|=((a.here()-(beq2*2+2))/2)&255;
+  }
+  if(name==="time"){
+   a.ins1("tst",0o005700,IDX(4,5));
+   a.raw(0o001400,"beq\t3f");
+   var beq3=a.words.length-1;
+   a.ins2("mov",0o010000,R(1),IDXD(4,5));
+   a.ins2("mov",0o010000,IDX(4,5),R(2));
+   a.ins2("mov",0o010000,R(0),IDX(2,2));
+   a.lines.push("3:");
+   a.words[beq3]|=((a.here()-(beq3*2+2))/2)&255;
+  }
+  a.lines.push("2:");
+  var twoAt=a.here();
+  a.words[bccAt]|=((oneAt-(bccAt*2+2))/2)&255;
+  a.words[brAt]|=((twoAt-(brAt*2+2))/2)&255;
+  a.ins2("mov",0o010000,R(5),SP);
+  a.ins2("mov",0o010000,AUTO(6),R(5));
+  a.rts();
+  // the indir block lives in data, filled in above
+  a.dataAlign();
+  var bat=a.data.length;
+  a.sym(block,"d",bat);
+  var trapWord=0o104400|num;
+  a.data.push(trapWord&255,(trapWord>>8)&255);
+  for(var j=0;j<inline;j++)a.data.push(0,0);
  });
- prog.globals.forEach(function(g){
-  out+="\t.globl\t_"+g.name+"\n_"+g.name+":\n";
-  if(g.dims&&g.dims.length)
-   out+="\t.blkb\t"+((g.dims[0]||1)*ccTypeSize(g.type))+"\n";
-  else out+="\t.word\t0\n";
+ // abort is a bpt, the way it was
+ a.sym("_abort","T",a.here());
+ a.lines.push("\t.globl\t_abort");
+ a.label("_abort");
+ a.raw(0o000003,"bpt");
+ a.rts();
+ var obj=a.finish();
+ var defined={};
+ obj.syms.forEach(function(s){defined[s.name]=1;});
+ var undef={};
+ obj.treloc.concat(obj.dreloc).forEach(function(r){
+  if(!defined[r.sym])undef[r.sym]=1;});
+ Object.keys(undef).forEach(function(n){
+  obj.syms.push({name:n,type:"U",value:0});});
+ return obj;
+}
+var ccLibcCache=null;
+function ccLibcObject(userProg,libs){
+ var prog=ccParseProgram(
+  [{name:"libc.c",text:CC_LIBC}],{});
+ // the user's own definitions win over the library
+ Object.keys(userProg.funcs).forEach(function(n){
+  delete prog.funcs[n];});
+ var userGlobals={};
+ userProg.globals.forEach(function(d){userGlobals[d.name]=1;});
+ prog.globals=prog.globals.filter(function(d){
+  return !userGlobals[d.name];});
+ return ccCompileObject(prog);
+}
+function ccLinkProgram(prog,libs,objects){
+ var objs=[ccStubObject()].concat(objects);
+ objs.push(ccLibcObject(prog,libs));
+ var linked=ldLink(objs);
+ return linked;
+}
+// ---- the cpu. user mode, split i/d, 64k each. text is
+// read only, data is the image, the stack grows down from
+// the top. traps go to the kernel below.
+function pdpMachine(obj,argv,envp,stdin,ctx){
+ var m={};
+ m.text=new Uint8Array(65536);
+ m.data=new Uint8Array(65536);
+ m.text.set(obj.text.slice(0,65536));
+ m.data.set(obj.data.slice(0,65536));
+ m.brk=obj.data.length+(obj.bss||0);
+ m.reg=new Uint16Array(8);
+ m.psw=0o140000; // user mode
+ m.ac=[0,0,0,0,0,0];
+ m.fps=0o140; // double and long mode
+ m.stdin=stdin||"";m.inPos=0;
+ m.out="";m.err="";
+ m.fds={0:{kind:"stdin"},1:{kind:"stdout"},2:{kind:"stderr"}};
+ m.pid=ctx&&ctx.pid?ctx.pid:nextPid++;
+ m.ppid=42;
+ m.children={};
+ m.signals={};
+ m.alarmAt=0;
+ m.steps=0;
+ m.obj=obj;
+ m.cmdName=argv[0];
+ // stack: strings at the top, then envp, argv, argc
+ var sp=65536;
+ function pushStr(s){
+  sp-=s.length+1;
+  for(var i=0;i<s.length;i++)m.data[sp+i]=s.charCodeAt(i)&255;
+  m.data[sp+s.length]=0;
+  return sp;}
+ var envAddrs=envp.map(pushStr);
+ var argAddrs=argv.map(pushStr);
+ sp&=~1;
+ function pushWord(v){sp-=2;m.data[sp]=v&255;
+  m.data[sp+1]=(v>>8)&255;}
+ pushWord(0);
+ for(var i=envAddrs.length-1;i>=0;i--)pushWord(envAddrs[i]);
+ var envpAt=sp;
+ pushWord(0);
+ for(var j=argAddrs.length-1;j>=0;j--)pushWord(argAddrs[j]);
+ pushWord(argv.length);
+ m.reg[6]=sp;
+ m.reg[7]=obj.entry||0;
+ m.stackBase=sp;
+ return m;
+}
+function pdpTrap(sig,msg){return{pdpSig:sig,msg:msg};}
+function pdpRun(m){
+ var R=m.reg;
+ function rdI(addr){
+  if(addr&1)throw pdpTrap(10,"Bus error");
+  return m.text[addr]|(m.text[addr+1]<<8);}
+ function rdD(addr){
+  if(addr&1)throw pdpTrap(10,"Bus error");
+  if(addr>=m.brk&&addr<m.stackBase-8192)
+   throw pdpTrap(11,"Segmentation fault");
+  return m.data[addr]|(m.data[addr+1]<<8);}
+ function wrD(addr,v){
+  if(addr&1)throw pdpTrap(10,"Bus error");
+  if(addr>=m.brk&&addr<m.stackBase-8192)
+   throw pdpTrap(11,"Segmentation fault");
+  m.data[addr]=v&255;m.data[addr+1]=(v>>8)&255;}
+ function rdB(addr){
+  if(addr>=m.brk&&addr<m.stackBase-8192)
+   throw pdpTrap(11,"Segmentation fault");
+  return m.data[addr];}
+ function wrB(addr,v){
+  if(addr>=m.brk&&addr<m.stackBase-8192)
+   throw pdpTrap(11,"Segmentation fault");
+  m.data[addr]=v&255;}
+ m.rdD=rdD;m.wrD=wrD;m.rdB=rdB;m.wrB=wrB;m.rdI=rdI;
+ function setNZ(v,bits){
+  var mask=bits===8?255:65535;
+  v&=mask;
+  m.psw&=~0o17;
+  if(v&(bits===8?128:32768))m.psw|=8;
+  if(!v)m.psw|=4;
+  return v;}
+ function setFlags(n,z,v,c){
+  m.psw&=~0o17;
+  if(n)m.psw|=8;if(z)m.psw|=4;if(v)m.psw|=2;if(c)m.psw|=1;}
+ // operand address: returns {reg} or {addr}, advancing regs
+ function ea(field,byte,size){
+  var mode=(field>>3)&7,reg=field&7;
+  var step=size||(byte?1:2);
+  if(reg===6||reg===7)step=Math.max(step,2);
+  switch(mode){
+   case 0:return{reg:reg};
+   case 1:return{addr:R[reg]};
+   case 2:{
+    var a2=R[reg];R[reg]=(R[reg]+step)&65535;
+    return reg===7?{imm:a2,addr:a2,isText:true}:{addr:a2};}
+   case 3:{
+    var p=R[reg];R[reg]=(R[reg]+2)&65535;
+    var target=reg===7?rdI(p):rdD(p);
+    return{addr:target};}
+   case 4:R[reg]=(R[reg]-step)&65535;return{addr:R[reg]};
+   case 5:R[reg]=(R[reg]-2)&65535;
+    return{addr:rdD(R[reg])};
+   case 6:{
+    var x=rdI(R[7]);R[7]=(R[7]+2)&65535;
+    return{addr:(R[reg]+x)&65535};}
+   case 7:{
+    var x2=rdI(R[7]);R[7]=(R[7]+2)&65535;
+    return{addr:rdD((R[reg]+x2)&65535)};}
+  }
+ }
+ function getOp(e,byte){
+  if(e.reg!==undefined){
+   var v=R[e.reg];
+   return byte?v&255:v;}
+  if(e.isText)return byte?m.text[e.addr]:rdI(e.addr);
+  return byte?rdB(e.addr):rdD(e.addr);}
+ function putOp(e,v,byte){
+  if(e.reg!==undefined){
+   if(byte){
+    // movb to a register sign extends, the pdp way
+    R[e.reg]=v&128?0xff00|(v&255):v&255;
+   }else R[e.reg]=v&65535;
+   return;}
+  if(byte)wrB(e.addr,v);else wrD(e.addr,v);}
+ function branch(off){
+  R[7]=(R[7]+((off&128?off-256:off)*2))&65535;}
+ function cond(name){
+  var n=!!(m.psw&8),z=!!(m.psw&4),v=!!(m.psw&2),c=!!(m.psw&1);
+  switch(name){
+   case "br":return true;case "bne":return !z;
+   case "beq":return z;case "bge":return n===v;
+   case "blt":return n!==v;case "bgt":return !z&&n===v;
+   case "ble":return z||n!==v;case "bpl":return !n;
+   case "bmi":return n;case "bhi":return !c&&!z;
+   case "blos":return c||z;case "bvc":return !v;
+   case "bvs":return v;case "bcc":return !c;
+   case "bcs":return c;}
+ }
+ var BRANCHES={0o000400:"br",0o001000:"bne",0o001400:"beq",
+  0o002000:"bge",0o002400:"blt",0o003000:"bgt",0o003400:"ble",
+  0o100000:"bpl",0o100400:"bmi",0o101000:"bhi",0o101400:"blos",
+  0o102000:"bvc",0o102400:"bvs",0o103000:"bcc",0o103400:"bcs"};
+ while(true){
+  if(++m.steps>60000000)
+   throw pdpTrap(11,"Segmentation fault");
+  if(m.stopPc&&R[7]===m.stopPc)throw{pdpReturn:1};
+  var pc=R[7];
+  var ir=rdI(pc);R[7]=(R[7]+2)&65535;
+  m.lastPc=pc;
+  // floating point, 17xxxx
+  if((ir&0o170000)===0o170000){
+   pdpFloat(m,ir,ea,getOp,putOp,setFlags);
+   continue;}
+  var top=ir&0o170000;
+  if(top===0o010000||top===0o020000||top===0o030000||
+     top===0o040000||top===0o050000||top===0o060000||
+     top===0o110000||top===0o120000||top===0o130000||
+     top===0o140000||top===0o150000||top===0o160000){
+   var byte=top>=0o110000&&top<=0o150000;
+   var src=ea((ir>>6)&63,byte);
+   var dst=ea(ir&63,byte);
+   var sv=getOp(src,byte),dv=getOp(dst,byte);
+   var bits=byte?8:16,mask=byte?255:65535;
+   var sign=byte?128:32768,res;
+   switch(top){
+    case 0o010000:case 0o110000: // mov
+     putOp(dst,sv,byte);setNZ(sv,bits);m.psw&=~2;break;
+    case 0o020000:case 0o120000: // cmp src-dst
+     res=(sv-dv)&mask;
+     setFlags(!!(res&sign),!res,
+      !!(((sv^dv)&(sv^res))&sign),sv<dv);
+     break;
+    case 0o030000:case 0o130000: // bit
+     res=sv&dv;setNZ(res,bits);m.psw&=~2;break;
+    case 0o040000:case 0o140000: // bic
+     res=dv&~sv;putOp(dst,res,byte);
+     setNZ(res,bits);m.psw&=~2;break;
+    case 0o050000:case 0o150000: // bis
+     res=dv|sv;putOp(dst,res,byte);
+     setNZ(res,bits);m.psw&=~2;break;
+    case 0o060000: // add
+     res=(dv+sv)&mask;putOp(dst,res,byte);
+     setFlags(!!(res&sign),!res,
+      !!((~(dv^sv)&(dv^res))&sign),dv+sv>mask);
+     break;
+    case 0o160000: // sub
+     res=(dv-sv)&mask;putOp(dst,res,byte);
+     setFlags(!!(res&sign),!res,
+      !!(((dv^sv)&(dv^res))&sign),dv<sv);
+     break;
+   }
+   continue;
+  }
+  if(BRANCHES[ir&0o177400]){
+   if(cond(BRANCHES[ir&0o177400]))branch(ir&255);
+   continue;}
+  // eis and register ops
+  var eis=ir&0o177000;
+  if(eis===0o070000||eis===0o071000||eis===0o072000||
+     eis===0o073000||eis===0o074000){
+   var reg=(ir>>6)&7;
+   var e2=ea(ir&63,false);
+   var operand=getOp(e2,false);
+   var s16=function(v){return v&32768?v-65536:v;};
+   if(eis===0o070000){ // mul
+    var prod=s16(R[reg])*s16(operand);
+    R[reg]=(prod>>16)&65535;
+    R[reg|1]=prod&65535;
+    setFlags(prod<0,prod===0,
+     prod>32767||prod<-32768,false);
+   }else if(eis===0o071000){ // div
+    var dividend=((R[reg]<<16)|(R[reg|1]&65535))|0;
+    var divisor=s16(operand);
+    if(!divisor)throw pdpTrap(8,"Floating exception");
+    var q=Math.trunc(dividend/divisor);
+    var rem=dividend-q*divisor;
+    if(q>32767||q<-32768){
+     setFlags(q<0,false,true,false);
+    }else{
+     R[reg]=q&65535;R[reg|1]=rem&65535;
+     setFlags(q<0,q===0,false,false);}
+   }else if(eis===0o072000){ // ash
+    var shift=s16(operand)&63;
+    if(shift&32)shift-=64;
+    var val=s16(R[reg]),out2,carry=false;
+    if(shift>=0){out2=(val<<shift)&65535;
+     carry=shift>0&&!!((val<<(shift-1))&32768);}
+    else{out2=(val>>-shift)&65535;
+     carry=!!((val>>(-shift-1))&1);}
+    R[reg]=out2;
+    setFlags(!!(out2&32768),!out2,false,carry);
+   }else if(eis===0o073000){ // ashc
+    var shift2=s16(operand)&63;
+    if(shift2&32)shift2-=64;
+    var pair=((R[reg]<<16)|(R[reg|1]&65535))|0;
+    var out3=shift2>=0?pair<<shift2:pair>>-shift2;
+    R[reg]=(out3>>16)&65535;R[reg|1]=out3&65535;
+    setFlags(out3<0,out3===0,false,false);
+   }else{ // xor
+    var res2=(getOp(e2,false)^R[reg])&65535;
+    putOp(e2,res2,false);setNZ(res2,16);m.psw&=~2;
+   }
+   continue;
+  }
+  if((ir&0o177000)===0o077000){ // sob
+   var r2=(ir>>6)&7;
+   R[r2]=(R[r2]-1)&65535;
+   if(R[r2])R[7]=(R[7]-(ir&63)*2)&65535;
+   continue;}
+  if((ir&0o177000)===0o004000){ // jsr
+   var r3=(ir>>6)&7;
+   var target=ea(ir&63,false);
+   var addr=target.reg!==undefined?R[target.reg]:target.addr;
+   R[6]=(R[6]-2)&65535;wrD(R[6],R[r3]);
+   R[r3]=R[7];R[7]=addr&65535;
+   continue;}
+  if((ir&0o177770)===0o000200){ // rts
+   var r4=ir&7;
+   R[7]=R[r4];
+   R[r4]=rdD(R[6]);R[6]=(R[6]+2)&65535;
+   continue;}
+  // single operand
+  var single=ir&0o177700;
+  var SINGLE={0o000100:"jmp",0o000300:"swab",0o005000:"clr",
+   0o005100:"com",0o005200:"inc",0o005300:"dec",
+   0o005400:"neg",0o005500:"adc",0o005600:"sbc",
+   0o005700:"tst",0o006000:"ror",0o006100:"rol",
+   0o006200:"asr",0o006300:"asl",0o006700:"sxt",
+   0o105000:"clrb",0o105100:"comb",0o105200:"incb",
+   0o105300:"decb",0o105400:"negb",0o105500:"adcb",
+   0o105600:"sbcb",0o105700:"tstb",0o106000:"rorb",
+   0o106100:"rolb",0o106200:"asrb",0o106300:"aslb",
+   0o006500:"mfpi",0o006600:"mtpi",0o106500:"mfpd",
+   0o106600:"mtpd"};
+  if(SINGLE[single]){
+   var name=SINGLE[single];
+   var byte2=name.endsWith("b")&&name!=="swab";
+   var e3=ea(ir&63,byte2);
+   if(name==="jmp"){
+    R[7]=(e3.reg!==undefined?R[e3.reg]:e3.addr)&65535;
+    continue;}
+   if(name==="mfpi"||name==="mfpd"){
+    var v3=e3.reg!==undefined?R[e3.reg]:rdD(e3.addr);
+    R[6]=(R[6]-2)&65535;wrD(R[6],v3);setNZ(v3,16);
+    continue;}
+   if(name==="mtpi"||name==="mtpd"){
+    var v4=rdD(R[6]);R[6]=(R[6]+2)&65535;
+    putOp(e3,v4,false);setNZ(v4,16);continue;}
+   var dv2=getOp(e3,byte2);
+   var bits2=byte2?8:16,mask2=byte2?255:65535;
+   var sign2=byte2?128:32768,res3=dv2;
+   var carry2=!!(m.psw&1);
+   switch(name.replace(/b$/,"")){
+    case "swab":res3=((dv2&255)<<8)|((dv2>>8)&255);
+     putOp(e3,res3,false);setNZ(res3&255,8);m.psw&=~3;break;
+    case "clr":res3=0;putOp(e3,0,byte2);
+     setFlags(false,true,false,false);break;
+    case "com":res3=~dv2&mask2;putOp(e3,res3,byte2);
+     setNZ(res3,bits2);m.psw=(m.psw&~2)|1;break;
+    case "inc":res3=(dv2+1)&mask2;putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,dv2===sign2-1,carry2);break;
+    case "dec":res3=(dv2-1)&mask2;putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,dv2===sign2,carry2);break;
+    case "neg":res3=(-dv2)&mask2;putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,res3===sign2,res3!==0);break;
+    case "adc":res3=(dv2+(carry2?1:0))&mask2;
+     putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,
+      dv2===sign2-1&&carry2,dv2===mask2&&carry2);break;
+    case "sbc":res3=(dv2-(carry2?1:0))&mask2;
+     putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,
+      dv2===sign2&&carry2,dv2===0&&carry2);break;
+    case "tst":setNZ(dv2,bits2);m.psw&=~3;break;
+    case "ror":res3=((dv2>>1)|(carry2?sign2:0))&mask2;
+     putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,
+      !!(res3&sign2)!==(dv2&1),!!(dv2&1));break;
+    case "rol":res3=((dv2<<1)|(carry2?1:0))&mask2;
+     putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,
+      !!(res3&sign2)!==!!(dv2&sign2),!!(dv2&sign2));break;
+    case "asr":res3=((dv2>>1)|(dv2&sign2))&mask2;
+     putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,
+      !!(res3&sign2)!==(dv2&1),!!(dv2&1));break;
+    case "asl":res3=(dv2<<1)&mask2;putOp(e3,res3,byte2);
+     setFlags(!!(res3&sign2),!res3,
+      !!(res3&sign2)!==!!(dv2&sign2),!!(dv2&sign2));break;
+    case "sxt":res3=m.psw&8?65535:0;putOp(e3,res3,false);
+     m.psw&=~4;if(!res3)m.psw|=4;break;
+   }
+   continue;
+  }
+  if(m.stopPc&&R[7]===m.stopPc)throw{pdpReturn:1};
+  if((ir&0o177400)===0o104400){ // trap, a system call
+   var num=ir&255,done;
+   if(num===0){ // indir: inline word points at the block
+    var block=rdI(R[7]);R[7]=(R[7]+2)&65535;
+    var bnum=m.rdD(block)&255;
+    var bargs=[];
+    for(var bi=0;bi<(SYS_NARG[bnum]||0);bi++)
+     bargs.push(m.rdD(block+2+bi*2));
+    done=pdpSyscallInner(m,bnum,bargs);
+   }else{
+    var iargs=[];
+    for(var ii=0;ii<(SYS_NARG[num]||0);ii++){
+     iargs.push(rdI(R[7]));R[7]=(R[7]+2)&65535;}
+    done=pdpSyscallInner(m,num,iargs);
+   }
+   if(done)return done;
+   continue;}
+  if((ir&0o177400)===0o104000) // emt
+   throw pdpTrap(7,"Emulator trap");
+  if(ir===0o000003)throw pdpTrap(6,"Abort");
+  if(ir===0o000004)throw pdpTrap(5,"Trace trap");
+  if(ir===0o000000)throw pdpTrap(4,"Illegal instruction");
+  if(ir===0o000001){ // wait: nothing to wait for
+   continue;}
+  if(ir===0o000002||ir===0o000006){ // rti/rtt
+   R[7]=rdD(R[6]);R[6]=(R[6]+2)&65535;
+   m.psw=rdD(R[6]);R[6]=(R[6]+2)&65535;
+   continue;}
+  if((ir&0o177760)===0o000240){ // condition codes
+   if(ir&0o000020){ // set
+    if(ir&8)m.psw|=8;if(ir&4)m.psw|=4;
+    if(ir&2)m.psw|=2;if(ir&1)m.psw|=1;
+   }else{
+    if(ir&8)m.psw&=~8;if(ir&4)m.psw&=~4;
+    if(ir&2)m.psw&=~2;if(ir&1)m.psw&=~1;}
+   continue;}
+  if((ir&0o177700)===0o006400){ // mark
+   R[6]=(R[5]+(ir&63)*2)&65535;
+   R[7]=R[5];
+   R[5]=rdD(R[6]);R[6]=(R[6]+2)&65535;
+   continue;}
+  throw pdpTrap(4,"Illegal instruction");
+ }
+}
+function pdpFloat(m,ir,ea,getOp,putOp,setFlags){
+ var R=m.reg;
+ var op=ir&0o177400,ac=(ir>>6)&3,field=ir&63;
+ var double=!!(m.fps&0o100),lng=!!(m.fps&0o40);
+ function fsize(){return double?8:4;}
+ function readFloat(e){
+  if(e.reg!==undefined)return m.ac[e.reg&3];
+  var words=[],n=double?4:2;
+  for(var i=0;i<n;i++)
+   words.push(e.isText?
+    m.text[e.addr+i*2]|(m.text[e.addr+i*2+1]<<8):
+    m.rdD(e.addr+i*2));
+  return pdpWordsFloat(words,double);}
+ function writeFloat(e,v){
+  if(e.reg!==undefined){m.ac[e.reg&3]=v;return;}
+  var words=pdpFloatWords(v,double);
+  for(var i=0;i<words.length;i++)
+   m.wrD(e.addr+i*2,words[i]);}
+ function setF(v){
+  m.fps&=~0o17;
+  if(v<0)m.fps|=8;
+  if(v===0)m.fps|=4;}
+ switch(ir){
+  case 0o170000: // cfcc
+   m.psw=(m.psw&~0o17)|(m.fps&0o17);return;
+  case 0o170001:m.fps&=~0o100;return; // setf
+  case 0o170011:m.fps|=0o100;return; // setd
+  case 0o170002:m.fps&=~0o40;return; // seti
+  case 0o170012:m.fps|=0o40;return; // setl
+ }
+ if(op===0o170100){var e=ea(field,false);
+  m.fps=getOp(e,false);return;}
+ if(op===0o170200){var e2=ea(field,false);
+  putOp(e2,m.fps,false);return;}
+ if(op===0o170300){var e3=ea(field,false);
+  putOp(e3,0,false);
+  if(e3.addr!==undefined)m.wrD(e3.addr+2,m.lastPc||0);
+  return;}
+ if(op===0o170400||op===0o170500||op===0o170600||
+    op===0o170700){
+  var e4=ea(field,false,fsize());
+  var v=readFloat(e4);
+  if(op===0o170400){writeFloat(e4,0);setF(0);}
+  else if(op===0o170500)setF(v);
+  else if(op===0o170600){writeFloat(e4,Math.abs(v));
+   setF(Math.abs(v));}
+  else{writeFloat(e4,-v);setF(-v);}
+  return;}
+ var e5=ea(field,false,
+  op===0o177000||op===0o175400?(lng?4:2):fsize());
+ switch(op){
+  case 0o172400: // ldf/ldd
+   m.ac[ac]=readFloat(e5);setF(m.ac[ac]);return;
+  case 0o174000: // stf/std
+   writeFloat(e5,m.ac[ac]);return;
+  case 0o172000:m.ac[ac]+=readFloat(e5);break;
+  case 0o173000:m.ac[ac]-=readFloat(e5);break;
+  case 0o171000:m.ac[ac]*=readFloat(e5);break;
+  case 0o174400:{
+   var d=readFloat(e5);
+   if(d===0)throw pdpTrap(8,"Floating exception");
+   m.ac[ac]/=d;break;}
+  case 0o171400:{ // modf: ac = integer part, frac in ac+1
+   var v2=readFloat(e5);
+   var ip=Math.trunc(m.ac[ac]*v2);
+   m.ac[ac+1]=m.ac[ac]*v2-ip;
+   m.ac[ac]=ip;break;}
+  case 0o173400:{ // cmpf: ac - operand
+   var diff=m.ac[ac]-readFloat(e5);
+   setF(diff);return;}
+  case 0o177000:{ // ldcif/ldcld: integer to float
+   var iv;
+   if(e5.reg!==undefined)iv=R[e5.reg]&32768?
+    R[e5.reg]-65536:R[e5.reg];
+   else if(lng){
+    var hi=m.rdD(e5.addr),lo=m.rdD(e5.addr+2);
+    iv=((hi<<16)|lo)|0;
+   }else{
+    var w=m.rdD(e5.addr);
+    iv=w&32768?w-65536:w;}
+   m.ac[ac]=iv;setF(iv);return;}
+  case 0o175400:{ // stcfi/stcdl: float to integer
+   var out=Math.trunc(m.ac[ac]);
+   if(e5.reg!==undefined)R[e5.reg]=out&65535;
+   else if(lng){
+    m.wrD(e5.addr,(out>>16)&65535);
+    m.wrD(e5.addr+2,out&65535);
+   }else m.wrD(e5.addr,out&65535);
+   setF(m.ac[ac]);return;}
+  case 0o177400: // ldcfd: float operand to double ac
+   m.ac[ac]=readFloat(e5);setF(m.ac[ac]);return;
+  case 0o176000: // stcfd
+   writeFloat(e5,m.ac[ac]);return;
+  case 0o176400: // ldexp
+   m.ac[ac]=m.ac[ac]*Math.pow(2,getOp(e5,false)&32768?
+    getOp(e5,false)-65536:getOp(e5,false));
+   setF(m.ac[ac]);return;
+  case 0o175000:{ // stexp
+   var v3=m.ac[ac],e6=0;
+   if(v3!==0)e6=Math.floor(Math.log2(Math.abs(v3)))+1;
+   putOp(e5,e6&65535,false);return;}
+ }
+ setF(m.ac[ac]);
+ if(!isFinite(m.ac[ac]))
+  throw pdpTrap(8,"Floating exception");
+}
+// ---- the kernel side of the trap. numbers and shapes are
+// v7: r0 first argument, the rest inline, carry for error.
+var SYS_NARG={0:1,1:0,2:0,3:2,4:2,5:1,6:0,7:0,8:1,9:1,
+ 10:0,11:1,12:0,13:0,14:2,15:1,16:2,17:0,18:1,19:3,
+ 20:0,21:2,22:0,23:0,24:0,25:2,26:3,27:0,28:1,29:0,
+ 30:1,31:1,32:1,33:1,34:0,35:0,36:0,37:1,41:0,42:0,
+ 43:0,44:3,46:0,47:0,48:1,51:0,52:2,53:0,54:2,59:2,
+ 60:0,61:0};
+function pdpSyscallInner(m,num,args){
+ var R=m.reg;
+ function ok(v,v1){m.psw&=~1;R[0]=v&65535;
+  if(v1!==undefined)R[1]=v1&65535;return null;}
+ function err(e){m.psw|=1;R[0]=e;return null;}
+ function str(addr){
+  var s="";
+  for(var i=0;i<512;i++){
+   var c=m.rdB((addr+i)&65535);
+   if(!c)break;s+=String.fromCharCode(c);}
+  return s;}
+ function bytes(addr,n){
+  var s="";
+  for(var i=0;i<n;i++)s+=String.fromCharCode(m.rdB(addr+i));
+  return s;}
+ function putBytes(addr,s){
+  for(var i=0;i<s.length;i++)m.wrB(addr+i,s.charCodeAt(i));}
+ function allocFd(fd){
+  for(var i=0;i<20;i++)if(!m.fds[i]){m.fds[i]=fd;return i;}
+  return -1;}
+ var a0=R[0];
+ switch(num){
+  case 1:return{status:a0&255};
+  case 2:{ // fork: the child runs, then the parent goes on
+   var child={};
+   Object.keys(m).forEach(function(k){child[k]=m[k];});
+   child.text=m.text.slice();child.data=m.data.slice();
+   child.reg=m.reg.slice();child.ac=m.ac.slice();
+   child.fds={};
+   Object.keys(m.fds).forEach(function(k){
+    child.fds[k]=Object.assign({},m.fds[k]);});
+   child.children={};child.signals=
+    Object.assign({},m.signals);
+   child.pid=nextPid++;child.ppid=m.pid;
+   child.reg[0]=m.pid;child.reg[1]=1;
+   child.psw&=~1;
+   var savedCwd=cwd,savedUser=env.USER;
+   var status=0,sig=0;
+   try{
+    var res=pdpRun(child);
+    status=res?res.status:0;
+   }catch(e){
+    if(e&&e.pdpSig){sig=e.pdpSig;status=128+sig;
+     pdpCore(child,sig);}
+    else throw e;
+   }
+   cwd=savedCwd;env.USER=savedUser;
+   m.out=child.out;m.err=child.err;m.inPos=child.inPos;
+   m.children[child.pid]={status:sig?sig:(status<<8),
+    exited:true};
+   return ok(child.pid,0);}
+  case 3:case 4:{ // read, write
+   var fd=m.fds[a0];
+   if(!fd)return err(9);
+   var buf=args[0],count=args[1];
+   if(num===3){
+    var data="";
+    if(fd.kind==="stdin"){
+     data=m.stdin.slice(m.inPos,m.inPos+count);
+     m.inPos+=data.length;
+    }else if(fd.kind==="file"){
+     data=fd.node.content.slice(fd.off,fd.off+count);
+     fd.off+=data.length;
+    }else if(fd.kind==="pipe"){
+     data=fd.pipe.buf.slice(0,count);
+     fd.pipe.buf=fd.pipe.buf.slice(data.length);
+    }else if(fd.kind==="null")data="";
+    else return err(9);
+    putBytes(buf,data);
+    return ok(data.length);
+   }
+   var out=bytes(buf,count);
+   if(fd.kind==="stdout")m.out+=out;
+   else if(fd.kind==="stderr")m.err+=out;
+   else if(fd.kind==="null"){}
+   else if(fd.kind==="pipe")fd.pipe.buf+=out;
+   else if(fd.kind==="file"){
+    if(fd.mode===0)return err(9);
+    var content=fd.node.content;
+    var next=content.slice(0,fd.off)+out+
+     content.slice(fd.off+out.length);
+    if(fd.path&&nodeAt(fd.path)===fd.node){
+     var w=writeFile(fd.path,next,false);
+     if(w&&typeof w==="string"){
+      // no space: what fit is in, the rest is not
+      return err(28);}
+    }else fd.node.content=next;
+    fd.off+=out.length;
+    markDirty(fd.path);
+   }else return err(9);
+   return ok(count);}
+  case 5:case 8:{ // open, creat
+   var path=str(a0),mode=args[0];
+   if(path==="/dev/null"){
+    var nfd=allocFd({kind:"null"});
+    return nfd<0?err(24):ok(nfd);}
+   if(path==="/dev/tty"||path==="/dev/tty0"||
+      path==="/dev/console"){
+    var tfd=allocFd({kind:mode===0?"stdin":"stdout"});
+    return tfd<0?err(24):ok(tfd);}
+   var node=nodeAt(path);
+   if(num===8){
+    if(node&&node.type==="d")return err(21);
+    if(!node){
+     var pp=parentOf(path);
+     if(!pp||!pp.parent||pp.parent.type!=="d")
+      return err(2);
+     var cerr=createCheck(path,pp.parent,0);
+     if(cerr)return err(28);
+     node=F("",mode&0o7777&~umaskVal);
+     inheritGroup(node,pp.parent);
+     pp.parent.children[pp.name]=node;
+     markDirty(path);
+    }else{
+     if(!canWrite(node))return err(13);
+     node.content="";markDirty(path);}
+    openNode(node);
+    var cfd=allocFd({kind:"file",node:node,path:pathOf(path),
+     off:0,mode:1});
+    return cfd<0?err(24):ok(cfd);
+   }
+   if(!node)return err(2);
+   if(node.type==="d"&&mode!==0)return err(21);
+   if(mode===0&&!canRead(node))return err(13);
+   if(mode!==0&&!canWrite(node))return err(13);
+   openNode(node);
+   var ofd=allocFd({kind:"file",node:node,path:pathOf(path),
+    off:0,mode:mode});
+   return ofd<0?err(24):ok(ofd);}
+  case 6:{ // close
+   var cfd2=m.fds[a0];
+   if(!cfd2)return err(9);
+   if(cfd2.kind==="file")closeNode(cfd2.node);
+   delete m.fds[a0];
+   return ok(0);}
+  case 7:{ // wait
+   var pids=Object.keys(m.children);
+   if(!pids.length)return err(10);
+   var pid=+pids[0],st=m.children[pid].status;
+   delete m.children[pid];
+   return ok(pid,st);}
+  case 9:{ // link
+   var from=str(a0),to=str(args[0]);
+   var src=nodeAt(from);
+   if(!src)return err(2);
+   if(nodeAt(to))return err(17);
+   var pp2=parentOf(to);
+   if(!pp2||!pp2.parent||pp2.parent.type!=="d")return err(2);
+   pp2.parent.children[pp2.name]=src;
+   src.nlink=(src.nlink||1)+1;
+   markDirty(to);
+   return ok(0);}
+  case 10:{ // unlink
+   var upath=str(a0),unode=nodeAt(upath);
+   if(!unode)return err(2);
+   if(unode.type==="d"&&env.USER!=="root")return err(1);
+   var pp3=parentOf(upath);
+   if(!pp3||!canWriteDir(pp3.parent))return err(13);
+   delete pp3.parent.children[pp3.name];
+   if(unode.open)unode.orphan=true;
+   markDirty(upath);
+   return ok(0);}
+  case 11:case 59:{ // exec, exece
+   var epath=str(a0);
+   var enode=nodeAt(epath);
+   if(!enode)return err(2);
+   if(!canExec(enode))return err(13);
+   var eobj=aoutParse(enode.content);
+   if(!eobj||!eobj.flag)return err(8);
+   function ptrList(addr){
+    var list=[];
+    for(var i=0;i<64;i++){
+     var p=m.rdD(addr+i*2);
+     if(!p)break;list.push(str(p));}
+    return list;}
+   var eargv=ptrList(args[0]);
+   var eenvp=num===59?ptrList(args[1]):[];
+   if(!eargv.length)eargv=[epath];
+   var fresh=pdpMachine(eobj,eargv,eenvp,"",{pid:m.pid});
+   fresh.out=m.out;fresh.err=m.err;
+   fresh.stdin=m.stdin;fresh.inPos=m.inPos;
+   fresh.fds=m.fds;fresh.children=m.children;
+   fresh.signals={};fresh.ppid=m.ppid;
+   fresh.cmdName=epath;
+   var oldReg=m.reg;
+   Object.keys(fresh).forEach(function(k){m[k]=fresh[k];});
+   m.reg=oldReg;oldReg.set(fresh.reg);
+   return ok(0);}
+  case 12:{ // chdir
+   var dpath=str(a0),dnode=nodeAt(dpath);
+   if(!dnode)return err(2);
+   if(dnode.type!=="d")return err(20);
+   if(!canExec(dnode))return err(13);
+   oldcwd=cwd;cwd=pathOf(dpath);env.PWD=cwd;
+   return ok(0);}
+  case 13:{ // time
+   var now=Math.floor(Date.now()/1000)+(m.timeOff||0);
+   return ok(now&65535,(now>>16)&65535);}
+  case 14: // mknod
+   return env.USER==="root"?err(22):err(1);
+  case 15:{ // chmod
+   var cnode=nodeAt(str(a0));
+   if(!cnode)return err(2);
+   if(env.USER!=="root"&&cnode.owner!==env.USER)return err(1);
+   cnode.mode=(cnode.mode&0o170000)|(args[0]&0o7777);
+   return ok(0);}
+  case 16:{ // chown
+   if(env.USER!=="root")return err(1);
+   var hnode=nodeAt(str(a0));
+   if(!hnode)return err(2);
+   var uid=args[0],gid=args[1];
+   Object.keys(users()).forEach(function(u){
+    if(users()[u].uid===uid)hnode.owner=u;
+    if(users()[u].gid===gid)hnode.group=u;});
+   return ok(0);}
+  case 17:{ // break
+   if(a0<m.obj.data.length+(m.obj.bss||0)||
+      a0>m.stackBase-1024)return err(12);
+   m.brk=a0;
+   return ok(0);}
+  case 18:case 28:{ // stat, fstat
+   var snode,sbuf;
+   if(num===18){snode=nodeAt(str(a0));sbuf=args[0];}
+   else{
+    var sfd=m.fds[a0];
+    if(!sfd)return err(9);
+    snode=sfd.node||{type:"c",mode:0o666,ino:1,owner:"root",
+     group:"root",mtime:Date.now(),content:""};
+    sbuf=args[0];}
+   if(!snode)return err(2);
+   var modeBits=(snode.type==="d"?0o040000:
+    snode.type==="c"?0o020000:0o100000)|(snode.mode&0o7777);
+   var words=[0,snode.ino||2,modeBits,snode.nlink||1,
+    (users()[snode.owner]||{}).uid||0,
+    (users()[snode.owner]||{}).gid||0,0,
+    (size(snode)>>16)&65535,size(snode)&65535];
+   var mt=Math.floor((snode.mtime||Date.now())/1000);
+   words.push((mt>>16)&65535,mt&65535,
+    (mt>>16)&65535,mt&65535,(mt>>16)&65535,mt&65535);
+   words.forEach(function(w,i){m.wrD(sbuf+i*2,w);});
+   return ok(0);}
+  case 19:{ // lseek
+   var lfd=m.fds[a0];
+   if(!lfd||lfd.kind!=="file")return err(29);
+   var off=((args[0]<<16)|args[1])|0;
+   var whence=args[2];
+   if(whence===0)lfd.off=off;
+   else if(whence===1)lfd.off+=off;
+   else lfd.off=lfd.node.content.length+off;
+   if(lfd.off<0)lfd.off=0;
+   return ok(lfd.off&65535,(lfd.off>>16)&65535);}
+  case 20:return ok(m.pid,m.ppid);
+  case 21:case 22: // mount, umount
+   return env.USER==="root"?err(22):err(1);
+  case 23:case 46:{ // setuid, setgid
+   var me=users()[env.USER]||{};
+   var cur=num===23?me.uid:me.gid;
+   if(env.USER!=="root"&&a0!==cur)return err(1);
+   return ok(0);}
+  case 24:{var u=users()[env.USER]||{};
+   return ok(u.uid||0,u.uid||0);}
+  case 47:{var u2=users()[env.USER]||{};
+   return ok(u2.gid||0,u2.gid||0);}
+  case 25:{ // stime
+   if(env.USER!=="root")return err(1);
+   var want=((a0<<16)|args[0])|0;
+   m.timeOff=want-Math.floor(Date.now()/1000);
+   return ok(0);}
+  case 26:return err(5); // ptrace
+  case 27:{ // alarm
+   var prev=m.alarmAt?
+    Math.max(0,Math.round((m.alarmAt-Date.now())/1000)):0;
+   m.alarmAt=a0?Date.now()+a0*1000:0;
+   return ok(prev);}
+  case 29: // pause
+   if(m.alarmAt){m.alarmAt=0;return err(4);}
+   return err(4);
+  case 30:return ok(0); // utime
+  case 31:case 32:{ // stty, gtty
+   if(!m.fds[a0]||a0>2)return err(25);
+   if(num===32){
+    var sg=[ttyS.baud===9600?13:7,13,ttyS.erase.charCodeAt(0),
+     ttyS.kill.charCodeAt(0),0o030];
+    sg.forEach(function(w,i){m.wrB(args[0]+i,w);});
+   }
+   return ok(0);}
+  case 33:{ // access
+   var anode=nodeAt(str(a0));
+   if(!anode)return err(2);
+   var want=args[0];
+   if(want&4&&!canRead(anode))return err(13);
+   if(want&2&&!canWrite(anode))return err(13);
+   if(want&1&&!canExec(anode))return err(13);
+   return ok(0);}
+  case 34: // nice
+   m.nice=(m.nice||0)+(a0&32768?a0-65536:a0);
+   return ok(m.nice);
+  case 35:{ // ftime
+   var ms=Date.now();
+   var sec=Math.floor(ms/1000);
+   m.wrD(a0,(sec>>16)&65535);m.wrD(a0+2,sec&65535);
+   m.wrD(a0+4,ms%1000);m.wrD(a0+6,0);m.wrD(a0+8,0);
+   return ok(0);}
+  case 36: // sync
+   disks.rk0.dirty=false;disks.rk1.dirty=false;
+   return ok(0);
+  case 37:{ // kill
+   var pid2=a0&32768?a0-65536:a0,sig=args[0];
+   if(pid2===m.pid){
+    if(sig===0)return ok(0);
+    var handler=m.signals[sig];
+    if(handler===1)return ok(0); // ignored
+    if(handler){
+     // call the handler, return to a sentinel
+     var saved={reg:m.reg.slice(),psw:m.psw,ac:m.ac.slice()};
+     R[6]=(R[6]-2)&65535;m.wrD(R[6],sig);
+     R[6]=(R[6]-2)&65535;m.wrD(R[6],0xfffe);
+     R[7]=handler;
+     m.stopPc=0xfffe;
+     try{pdpRun(m);}catch(e){
+      if(!(e&&e.pdpReturn))throw e;}
+     m.stopPc=0;
+     var keepOut=m.out,keepErr=m.err;
+     m.reg.set(saved.reg);m.psw=saved.psw;m.ac=saved.ac;
+     m.out=keepOut;m.err=keepErr;
+     return ok(0);}
+    throw pdpTrap(sig,SIGWORD[sig]||"Terminated");}
+   if(m.children[pid2])return ok(0);
+   return err(3);}
+  case 41:{ // dup
+   var dfd=m.fds[a0];
+   if(!dfd)return err(9);
+   var nd=allocFd(Object.assign({},dfd));
+   if(dfd.kind==="file")openNode(dfd.node);
+   return nd<0?err(24):ok(nd);}
+  case 42:{ // pipe
+   var pipe={buf:""};
+   var rfd=allocFd({kind:"pipe",pipe:pipe,mode:0});
+   var wfd=allocFd({kind:"pipe",pipe:pipe,mode:1});
+   if(rfd<0||wfd<0)return err(24);
+   return ok(rfd,wfd);}
+  case 43:{ // times
+   var ticks=Math.floor(m.steps/1000);
+   [ticks,0,0,0].forEach(function(w,i){
+    m.wrD(a0+i*4,(w>>16)&65535);
+    m.wrD(a0+i*4+2,w&65535);});
+   return ok(ticks&65535);}
+  case 44: // profil
+   return args[2]===0||args[2]===1?ok(0):err(22);
+  case 48:{ // signal
+   var sig2=a0,handler2=args[0];
+   if(sig2<=0||sig2>19||sig2===9)return err(22);
+   var prev2=m.signals[sig2]||0;
+   m.signals[sig2]=handler2;
+   return ok(prev2);}
+  case 51:return env.USER==="root"?ok(0):err(1);
+  case 52:return err(22);
+  case 53:return env.USER==="root"?ok(0):err(1);
+  case 54:{ // ioctl
+   var ifd=m.fds[a0];
+   if(!ifd)return err(9);
+   if(a0<=2)return ok(0);
+   return err(25);}
+  case 60:{var old=umaskVal;umaskVal=a0&0o777;
+   return ok(old);}
+  case 61:return env.USER==="root"?err(22):err(1);
+ }
+ throw pdpTrap(12,"Bad system call");
+}
+// a core file: the u-area, registers in it, then the data
+// image and the stack. adb reads what the cpu left.
+function pdpCore(m,sig){
+ var out=[];
+ function word(v){out.push(v&255,(v>>8)&255);}
+ // u-area, 512 bytes. registers at 0, signal at 32,
+ // text/data/bss sizes at 34, command name at 64.
+ for(var i=0;i<8;i++)word(m.reg[i]);
+ word(m.psw);
+ for(var j=0;j<7;j++)word(0);
+ word(sig);
+ word(m.obj.text.length);
+ word(m.obj.data.length);
+ word(m.obj.bss||0);
+ word(m.brk);
+ while(out.length<64)out.push(0);
+ var name=(m.cmdName||"a.out").slice(0,14);
+ for(var k=0;k<14;k++)
+  out.push(k<name.length?name.charCodeAt(k):0);
+ while(out.length<512)out.push(0);
+ for(var d=0;d<m.brk;d++)out.push(m.data[d]);
+ for(var s=m.stackBase;s<65536;s++)out.push(m.data[s]);
+ var str="";
+ for(var c=0;c<out.length;c+=4096)
+  str+=String.fromCharCode.apply(null,out.slice(c,c+4096));
+ try{writeFile("core",str,false);}catch(e){}
+ return str;
+}
+function runAout(content,argv,stdin,cmdName){
+ var obj=aoutParse(content);
+ if(!obj||!obj.flag)
+  return{out:"",err:cmdName+": cannot execute\n",status:1};
+ var envList=Object.keys(env).filter(function(k){
+  return exported[k];}).map(function(k){
+  return k+"="+env[k];});
+ var m=pdpMachine(obj,[cmdName].concat(argv),envList,stdin);
+ try{
+  var res=pdpRun(m);
+  var status=res?res.status:0;
+  lastStatus=status;
+  return{out:m.out,err:m.err,status:status};
+ }catch(e){
+  if(e&&e.pdpSig){
+   if(SIGCORE[e.pdpSig])pdpCore(m,e.pdpSig);
+   lastStatus=128+e.pdpSig;
+   return{out:m.out,
+    err:m.err+(e.msg||SIGWORD[e.pdpSig]||"Terminated")+
+     (SIGCORE[e.pdpSig]?" - core dumped":"")+"\n",
+    status:128+e.pdpSig};}
+  throw e;
+ }
+}
+// ---- as and ld as commands, and the object tools
+function runAs(args,stdin){
+ var outName=null,inputs=[];
+ for(var i=0;i<args.length;i++){
+  if(args[i]==="-o")outName=args[++i];
+  else if(args[i][0]==="-"&&args[i].length>1){
+   lastStatus=1;return "as: bad flag "+args[i]+"\n";}
+  else inputs.push(args[i]);}
+ if(!inputs.length){lastStatus=1;
+  return "usage: as [-o name] file.s ...\n";}
+ var err="";
+ inputs.forEach(function(inp){
+  var node=nodeAt(inp);
+  if(!node){err+="as: "+inp+": cannot open\n";return;}
+  try{
+   var obj=ccAssemble(node.content,inp);
+   var out=outName&&inputs.length===1?outName:
+    inp.replace(/.*\//,"").replace(/\.s$/,".o");
+   var w=ccWriteOut(out,aoutBytes(obj,false),0o644&~umaskVal);
+   if(w)err+=w;
+  }catch(e){
+   err+=(e&&e.asErr)?e.asErr:"as: "+inp+": "+e+"\n";}
  });
- labels.forEach(function(s){
-  ln++;
-  var esc=s.replace(/\\/g,"\\\\").replace(/\n/g,"\\n")
-   .replace(/\t/g,"\\t").replace(/>/g,"\\>");
-  out+="L"+ln+":\t<"+esc+"\\0>\n\t.even\n";
- });
+ lastStatus=err?1:0;
+ return err;
+}
+function runLd(args,stdin){
+ var outName="a.out",inputs=[],libs=[];
+ for(var i=0;i<args.length;i++){
+  var a=args[i];
+  if(a==="-o")outName=args[++i];
+  else if(a.indexOf("-l")===0)libs.push(a.slice(2));
+  else if(a[0]==="-"&&a.length>1){
+   lastStatus=1;return "ld: bad flag "+a+"\n";}
+  else inputs.push(a);}
+ if(!inputs.length){lastStatus=1;
+  return "usage: ld [-o name] file.o ... [-lm]\n";}
+ var objects=[],err="";
+ inputs.forEach(function(inp){
+  var node=nodeAt(inp);
+  if(!node){err+="ld: "+inp+": cannot open\n";return;}
+  var obj=aoutParse(node.content);
+  if(!obj||obj.flag){err+="ld: "+inp+": bad magic\n";return;}
+  objects.push(obj);});
+ if(err){lastStatus=1;return err;}
+ try{
+  var prog={funcs:{},globals:[]};
+  var linked=ccLinkProgram(prog,libs,objects);
+  if(linked.undef){
+   lastStatus=1;
+   return "ld: Undefined:\n"+linked.undef.map(function(s){
+    return "\t"+s;}).join("\n")+"\n";}
+  var w=ccWriteOut(outName,aoutBytes(linked,true),
+   0o777&~umaskVal);
+  if(w){lastStatus=1;return w;}
+  lastStatus=0;return "";
+ }catch(e){
+  if(e&&e.ldErr){lastStatus=1;return e.ldErr;}
+  throw e;}
+}
+function runNm(args,stdin){
+ var files=args.filter(function(a){return a[0]!=="-";});
+ if(!files.length)files=["a.out"];
+ var out="",err="";
+ files.forEach(function(f){
+  var node=nodeAt(f);
+  if(!node){err+="nm: "+f+": cannot open\n";return;}
+  var obj=aoutParse(node.content);
+  if(!obj){err+="nm: "+f+": bad magic\n";return;}
+  if(files.length>1)out+="\n"+f+":\n";
+  obj.syms.slice().sort(function(x,y){
+   return x.value-y.value;}).forEach(function(s){
+   out+=(s.type==="U"?"        ":
+    s.value.toString(8).padStart(6,"0")+" ")+
+    s.type+" "+s.name+"\n";});});
+ lastStatus=err?1:0;
+ return err+out;
+}
+function runSize(args,stdin){
+ var files=args.filter(function(a){return a[0]!=="-";});
+ if(!files.length)files=["a.out"];
+ var out="text\tdata\tbss\tdec\thex\n",err="";
+ files.forEach(function(f){
+  var node=nodeAt(f);
+  if(!node){err+="size: "+f+": cannot open\n";return;}
+  var obj=aoutParse(node.content);
+  if(!obj){err+="size: "+f+": bad magic\n";return;}
+  var total=obj.text.length+obj.data.length+(obj.bss||0);
+  out+=obj.text.length+"\t"+obj.data.length+"\t"+
+   (obj.bss||0)+"\t"+total+"\t"+total.toString(16)+
+   (files.length>1?"\t"+f:"")+"\n";});
+ lastStatus=err?1:0;
+ return err+out;
+}
+function runStrip(args,stdin){
+ var files=args.filter(function(a){return a[0]!=="-";});
+ if(!files.length){lastStatus=1;
+  return "usage: strip file ...\n";}
+ var err="";
+ files.forEach(function(f){
+  var node=nodeAt(f);
+  if(!node){err+="strip: "+f+": cannot open\n";return;}
+  var obj=aoutParse(node.content);
+  if(!obj){err+="strip: "+f+": bad magic\n";return;}
+  obj.syms=[];
+  var w=ccWriteOut(f,aoutBytes(obj,!!obj.flag),node.mode);
+  if(w)err+=w;});
+ lastStatus=err?1:0;
+ return err;
+}
+// the disassembler adb uses. one instruction, its length.
+function pdpDisasm(text,addr,syms){
+ function word(at){
+  return (text[at]&255)|((text[at+1]&255)<<8);}
+ var ir=word(addr),len=2;
+ var byValue={};
+ (syms||[]).forEach(function(s){
+  if(s.type==="T")byValue[s.value]=s.name;});
+ function operand(field,byte){
+  var mode=(field>>3)&7,reg=field&7;
+  var names=["r0","r1","r2","r3","r4","r5","sp","pc"];
+  switch(mode){
+   case 0:return names[reg];
+   case 1:return "("+names[reg]+")";
+   case 2:
+    if(reg===7){var v=word(addr+len);len+=2;
+     return "$"+v.toString(8);}
+    return "("+names[reg]+")+";
+   case 3:
+    if(reg===7){var v2=word(addr+len);len+=2;
+     return "*$"+(byValue[v2]||v2.toString(8));}
+    return "@("+names[reg]+")+";
+   case 4:return "-("+names[reg]+")";
+   case 5:return "@-("+names[reg]+")";
+   case 6:{
+    var x=word(addr+len);len+=2;
+    if(reg===7){
+     var target=(addr+len+x)&65535;
+     if(x&32768)target=(addr+len-(65536-x))&65535;
+     return byValue[target]||target.toString(8);}
+    return (x&32768?x-65536:x)+"("+names[reg]+")";}
+   case 7:{
+    var x2=word(addr+len);len+=2;
+    if(reg===7){
+     var t2=(addr+len+x2)&65535;
+     if(x2&32768)t2=(addr+len-(65536-x2))&65535;
+     return "*"+(byValue[t2]||t2.toString(8));}
+    return "@"+(x2&32768?x2-65536:x2)+"("+names[reg]+")";}
+  }
+ }
+ var top=ir&0o170000;
+ var DOUBLE={0o010000:"mov",0o020000:"cmp",0o030000:"bit",
+  0o040000:"bic",0o050000:"bis",0o060000:"add",
+  0o110000:"movb",0o120000:"cmpb",0o130000:"bitb",
+  0o140000:"bicb",0o150000:"bisb",0o160000:"sub"};
+ if(DOUBLE[top]){
+  var byte=!!(ir&0o100000);
+  var src=operand((ir>>6)&63,byte);
+  var dst=operand(ir&63,byte);
+  return{len:len,text:DOUBLE[top]+"\t"+src+","+dst};}
+ var BR={0o000400:"br",0o001000:"bne",0o001400:"beq",
+  0o002000:"bge",0o002400:"blt",0o003000:"bgt",0o003400:"ble",
+  0o100000:"bpl",0o100400:"bmi",0o101000:"bhi",
+  0o101400:"blos",0o102000:"bvc",0o102400:"bvs",
+  0o103000:"bcc",0o103400:"bcs"};
+ if(BR[ir&0o177400]){
+  var off=ir&255;if(off&128)off-=256;
+  var target2=(addr+2+off*2)&65535;
+  return{len:2,text:BR[ir&0o177400]+"\t"+
+   (byValue[target2]||target2.toString(8))};}
+ if((ir&0o177000)===0o004000){
+  var dst2=operand(ir&63,false);
+  return{len:len,text:"jsr\t"+
+   ["r0","r1","r2","r3","r4","r5","sp","pc"][(ir>>6)&7]+
+   ","+dst2};}
+ if((ir&0o177770)===0o000200)
+  return{len:2,text:"rts\t"+
+   ["r0","r1","r2","r3","r4","r5","sp","pc"][ir&7]};
+ var EIS={0o070000:"mul",0o071000:"div",0o072000:"ash",
+  0o073000:"ashc",0o074000:"xor"};
+ if(EIS[ir&0o177000]){
+  var src2=operand(ir&63,false);
+  return{len:len,text:EIS[ir&0o177000]+"\t"+src2+",r"+
+   ((ir>>6)&7)};}
+ if((ir&0o177000)===0o077000)
+  return{len:2,text:"sob\tr"+((ir>>6)&7)+","+
+   ((addr+2-(ir&63)*2)&65535).toString(8)};
+ var SINGLE={0o000100:"jmp",0o000300:"swab",0o005000:"clr",
+  0o005100:"com",0o005200:"inc",0o005300:"dec",
+  0o005400:"neg",0o005500:"adc",0o005600:"sbc",
+  0o005700:"tst",0o006000:"ror",0o006100:"rol",
+  0o006200:"asr",0o006300:"asl",0o006700:"sxt",
+  0o105000:"clrb",0o105100:"comb",0o105200:"incb",
+  0o105300:"decb",0o105400:"negb",0o105500:"adcb",
+  0o105600:"sbcb",0o105700:"tstb",0o106000:"rorb",
+  0o106100:"rolb",0o106200:"asrb",0o106300:"aslb"};
+ if(SINGLE[ir&0o177700]){
+  var dst3=operand(ir&63,false);
+  return{len:len,text:SINGLE[ir&0o177700]+"\t"+dst3};}
+ if((ir&0o177400)===0o104400)
+  return{len:2,text:"sys\t"+(ir&255)};
+ if((ir&0o177400)===0o104000)
+  return{len:2,text:"emt\t"+(ir&255)};
+ if((ir&0o170000)===0o170000){
+  var FP={0o170000:"cfcc",0o170001:"setf",0o170011:"setd",
+   0o170002:"seti",0o170012:"setl",0o170100:"ldfps",
+   0o170200:"stfps",0o170400:"clrd",0o170500:"tstd",
+   0o170600:"absd",0o170700:"negd",0o171000:"muld",
+   0o171400:"modd",0o172000:"addd",0o172400:"ldd",
+   0o173000:"subd",0o173400:"cmpd",0o174000:"std",
+   0o174400:"divd",0o175400:"stcdl",0o177000:"ldcld"};
+  var fop=FP[ir&0o177400]||FP[ir];
+  if(fop){
+   if(ir<0o170100)return{len:2,text:fop};
+   var dst4=operand(ir&63,false);
+   var ac=(ir>>6)&3;
+   return{len:len,text:fop+"\t"+dst4+",ac"+ac};}
+ }
+ if(ir===0)return{len:2,text:"halt"};
+ if(ir===3)return{len:2,text:"bpt"};
+ if(ir===0o000240)return{len:2,text:"nop"};
+ return{len:2,text:".word\t"+ir.toString(8)};
+}
+function runAdb(args,stdin){
+ var files=args.filter(function(a){return a[0]!=="-";});
+ var objFile=files[0]||"a.out",coreFile=files[1]||"core";
+ var onode=nodeAt(objFile);
+ if(!onode){lastStatus=1;
+  return "adb: "+objFile+": cannot open\n";}
+ var obj=aoutParse(onode.content);
+ if(!obj){lastStatus=1;return "adb: bad magic\n";}
+ var cnode=nodeAt(coreFile);
+ var core=cnode?cnode.content:null;
+ var regs=null,psw=0,sig=0;
+ if(core&&core.length>=512){
+  regs=[];
+  for(var i=0;i<8;i++)
+   regs.push((core.charCodeAt(i*2)&255)|
+    ((core.charCodeAt(i*2+1)&255)<<8));
+  psw=(core.charCodeAt(16)&255)|
+   ((core.charCodeAt(17)&255)<<8);
+  sig=(core.charCodeAt(32)&255)|
+   ((core.charCodeAt(33)&255)<<8);
+ }
+ var symByName={};
+ obj.syms.forEach(function(s){symByName[s.name]=s;});
+ function resolve(expr){
+  expr=expr.trim();
+  if(!expr)return null;
+  if(symByName[expr])return symByName[expr].value;
+  if(symByName["_"+expr])return symByName["_"+expr].value;
+  var m=expr.match(/^(.+?)([+-])(.+)$/);
+  if(m){
+   var base=resolve(m[1]);
+   var off=parseInt(m[3],8);
+   if(base!==null&&!isNaN(off))
+    return base+(m[2]==="+"?off:-off);}
+  if(/^\d+\.$/.test(expr))return parseInt(expr,10);
+  if(/^[0-7]+$/.test(expr))return parseInt(expr,8);
+  return null;}
+ var out="";
+ var lines=(stdin||"").split("\n");
+ var dot=regs?regs[7]:0;
+ for(var li=0;li<lines.length;li++){
+  var line=lines[li].trim();
+  if(!line)continue;
+  if(line==="$q")break;
+  if(line==="$r"){
+   if(!regs){out+="no core\n";continue;}
+   var names=["r0","r1","r2","r3","r4","r5","sp","pc"];
+   names.forEach(function(n,i){
+    out+=n+"\t"+regs[i].toString(8)+"\n";});
+   out+="ps\t"+psw.toString(8)+"\n";
+   if(sig)out+="signal\t"+sig+"\n";
+   continue;}
+  if(line==="$c"){
+   if(!regs){out+="no core\n";continue;}
+   // walk the r5 chain in the core stack image
+   var brk=(core.charCodeAt(40)&255)|
+    ((core.charCodeAt(41)&255)<<8);
+   var stackAt=512+brk;
+   function coreWord(addr){
+    // data below brk, stack above it in the file
+    var at=addr<brk?512+addr:stackAt+(addr-0);
+    // stack addresses are high; the file holds them after
+    // the data, in address order from the stack base, which
+    // we do not know exactly. search by offset from top:
+    at=core.length-(65536-addr);
+    if(at<0||at+1>=core.length)return 0;
+    return (core.charCodeAt(at)&255)|
+     ((core.charCodeAt(at+1)&255)<<8);}
+   var fp=regs[5],pc=regs[7],guard=0;
+   while(guard++<32){
+    var sym=null;
+    obj.syms.forEach(function(s){
+     if(s.type==="T"&&s.value<=pc&&
+        (!sym||s.value>sym.value))sym=s;});
+    out+=(sym?sym.name:pc.toString(8))+"()\n";
+    if(!fp)break;
+    pc=coreWord(fp+2);
+    fp=coreWord(fp);
+    if(!pc)break;
+   }
+   continue;}
+  var mm=line.match(/^(.*?)([,?\/=])(.*)$/);
+  if(!mm){out+="?\n";continue;}
+  var addrExpr=mm[1],sep=mm[2],rest=mm[3];
+  var count=1,format=rest;
+  var cm=rest.match(/^(\d+)(.*)$/);
+  if(sep===","||cm&&sep!=="="){
+   // address,count format
+  }
+  var addr=addrExpr?resolve(addrExpr):dot;
+  if(addr===null){out+="?\n";continue;}
+  // count after comma
+  if(sep===","){
+   var cm2=rest.match(/^(\d+)([?\/])(.*)$/);
+   if(cm2){count=+cm2[1];sep=cm2[2];format=cm2[3];}
+  }
+  format=format.trim()||"i";
+  for(var ci=0;ci<count;ci++){
+   if(format==="i"){
+    var dis=pdpDisasm(obj.text,addr,obj.syms);
+    out+=addr.toString(8)+":\t"+dis.text+"\n";
+    addr+=dis.len;
+   }else if(format==="o"||format==="d"||format==="x"){
+    var w;
+    if(sep==="/"){
+     if(!core){out+="no core\n";break;}
+     var brk2=(core.charCodeAt(40)&255)|
+      ((core.charCodeAt(41)&255)<<8);
+     var at2=addr<brk2?512+addr:core.length-(65536-addr);
+     w=(core.charCodeAt(at2)&255)|
+      ((core.charCodeAt(at2+1)&255)<<8);
+    }else{
+     w=(obj.text[addr]&255)|((obj.text[addr+1]&255)<<8);}
+    out+=addr.toString(8)+":\t"+
+     (format==="o"?w.toString(8):
+      format==="d"?String(w):w.toString(16))+"\n";
+    addr+=2;
+   }else if(format==="s"){
+    var s="";
+    for(var si=addr;si<obj.data.length;si++){
+     if(!obj.data[si])break;
+     s+=String.fromCharCode(obj.data[si]);}
+    out+=addr.toString(8)+":\t"+s+"\n";
+    addr+=s.length+1;
+   }else{out+="?\n";break;}
+  }
+  dot=addr;
+ }
+ lastStatus=0;
  return out;
+}
+// the assembler proper: the .s cc leaves, and hand written
+// asm in the same dialect, becomes a relocatable object.
+function ccAssemble(text,file){
+ var a=pdpAsm();
+ var section="text",globals={};
+ var lines=text.split("\n");
+ function fail(msg){throw{asErr:"as: "+file+": "+msg+"\n"};}
+ function regNum(s){
+  var m={r0:0,r1:1,r2:2,r3:3,r4:4,r5:5,r6:6,r7:7,sp:6,pc:7};
+  return m[s.toLowerCase()];}
+ function exprVal(s){
+  s=s.trim();
+  var m=s.match(/^([A-Za-z_.$][\w.$]*)([+-].*)?$/);
+  if(m&&isNaN(+s))return{sym:m[1],
+   add:m[2]?parseInt(m[2],10):0};
+  var v=/^0[0-7]+$/.test(s)?parseInt(s,8):parseInt(s,10);
+  if(isNaN(v))fail("bad expression "+s);
+  return{v:v};}
+ function operand(s){
+  s=s.trim();
+  var rn=regNum(s);
+  if(rn!==undefined)return R(rn);
+  var m;
+  if(m=s.match(/^\$\s*(.+)$/)){
+   var e=exprVal(m[1]);
+   if(e.sym)return{mode:2,reg:7,ext:e.add||0,sym:e.sym,
+    s:"$"+m[1]};
+   return IMM(e.v);}
+  if(m=s.match(/^\*\$([A-Za-z_.$][\w.$]*)$/))return ABS(m[1]);
+  if(m=s.match(/^\*\((\w+)\)\+$/))return AUTOD(regNum(m[1]));
+  if(m=s.match(/^@\((\w+)\)\+$/))return AUTOD(regNum(m[1]));
+  if(m=s.match(/^\((\w+)\)\+$/))return AUTO(regNum(m[1]));
+  if(m=s.match(/^\*\-\((\w+)\)$/))return DECD(regNum(m[1]));
+  if(m=s.match(/^@-\((\w+)\)$/))return DECD(regNum(m[1]));
+  if(m=s.match(/^-\((\w+)\)$/))return DEC(regNum(m[1]));
+  if(m=s.match(/^\*\((\w+)\)$/))
+   return{mode:7,reg:regNum(m[1]),ext:0,s:s};
+  if(m=s.match(/^\((\w+)\)$/))return IND(regNum(m[1]));
+  if(m=s.match(/^@(-?\d+)\((\w+)\)$/))
+   return IDXD(parseInt(m[1],10),regNum(m[2]));
+  if(m=s.match(/^(-?\d+)\((\w+)\)$/))
+   return IDX(parseInt(m[1],10),regNum(m[2]));
+  if(m=s.match(/^\*([A-Za-z_.$][\w.$]*)$/))return RELD(m[1]);
+  if(m=s.match(/^@([A-Za-z_.$][\w.$]*)$/))return RELD(m[1]);
+  if(m=s.match(/^([A-Za-z_.$][\w.$]*)$/))return REL(m[1]);
+  if(/^-?\d+$/.test(s))return REL(s);
+  fail("bad operand "+s);
+ }
+ var DOUBLE={mov:0o010000,cmp:0o020000,bit:0o030000,
+  bic:0o040000,bis:0o050000,add:0o060000,sub:0o160000,
+  movb:0o110000,cmpb:0o120000,bitb:0o130000,
+  bicb:0o140000,bisb:0o150000};
+ var SINGLE={jmp:0o000100,swab:0o000300,clr:0o005000,
+  com:0o005100,inc:0o005200,dec:0o005300,neg:0o005400,
+  adc:0o005500,sbc:0o005600,tst:0o005700,ror:0o006000,
+  rol:0o006100,asr:0o006200,asl:0o006300,sxt:0o006700,
+  clrb:0o105000,comb:0o105100,incb:0o105200,decb:0o105300,
+  negb:0o105400,adcb:0o105500,sbcb:0o105600,tstb:0o105700,
+  rorb:0o106000,rolb:0o106100,asrb:0o106200,aslb:0o106300,
+  mfpi:0o006500,mtpi:0o006600,mfpd:0o106500,mtpd:0o106600};
+ var BRANCH={br:0o000400,bne:0o001000,beq:0o001400,
+  bge:0o002000,blt:0o002400,bgt:0o003000,ble:0o003400,
+  bpl:0o100000,bmi:0o100400,bhi:0o101000,blos:0o101400,
+  bvc:0o102000,bvs:0o102400,bcc:0o103000,bcs:0o103400,
+  bhis:0o103000,blo:0o103400};
+ var EIS={mul:0o070000,div:0o071000,ash:0o072000,
+  ashc:0o073000,xor:0o074000};
+ var FP={clrd:0o170400,tstd:0o170500,absd:0o170600,
+  negd:0o170700,muld:0o171000,modd:0o171400,
+  addd:0o172000,ldd:0o172400,subd:0o173000,
+  cmpd:0o173400,std:0o174000,divd:0o174400,
+  stcdl:0o175400,ldcld:0o177000,
+  clrf:0o170400,tstf:0o170500,absf:0o170600,
+  negf:0o170700,mulf:0o171000,addf:0o172000,
+  ldf:0o172400,subf:0o173000,cmpf:0o173400,
+  stf:0o174000,divf:0o174400};
+ lines.forEach(function(raw){
+  var line=raw.replace(/\/.*$/,"").trim();
+  if(!line)return;
+  var lm;
+  while(lm=line.match(/^([A-Za-z_.$][\w.$]*):\s*(.*)$/)){
+   var name=lm[1];
+   if(section==="text"){
+    a.label(name);
+    a.sym(name,globals[name]?"T":"t",a.here());
+   }else{
+    a.dataAlign();
+    a.sym(name,globals[name]?"D":"d",a.data.length);
+    a.lines.push(name+":");
+   }
+   line=lm[2].trim();
+   if(!line)break;
+  }
+  if(!line)return;
+  if(line[0]==="<"){
+   var end=line.lastIndexOf(">");
+   var body=line.slice(1,end);
+   for(var i=0;i<body.length;i++){
+    if(body[i]==="\\"){
+     var e=body[++i];
+     a.data.push({n:10,t:9,r:13,0:0,"\\":92}[e]!==undefined?
+      {n:10,t:9,r:13,0:0,"\\":92}[e]:e.charCodeAt(0));
+    }else a.data.push(body.charCodeAt(i)&255);}
+   return;}
+  var parts=line.split(/\s+/,2);
+  var mn=parts[0].toLowerCase();
+  var rest=line.slice(parts[0].length).trim();
+  var args=rest?rest.split(",").map(function(s){
+   return s.trim();}):[];
+  if(mn===".globl"){
+   args.forEach(function(n){
+    globals[n]=1;
+    if(a.syms[n])a.syms[n].type=
+     a.syms[n].type.toUpperCase();});
+   a.lines.push("\t.globl\t"+rest);return;}
+  if(mn===".text"){section="text";return;}
+  if(mn===".data"){section="data";return;}
+  if(mn===".bss"){section="bss";return;}
+  if(mn===".even"){
+   if(section==="data")a.dataAlign();
+   else if(a.words.length%2)a.raw(0);
+   return;}
+  if(mn===".comm"){
+   var size=parseInt(args[1],10);
+   var bat=a.bss;a.bss+=Math.ceil(size/2)*2;
+   a.sym(args[0],"B",bat);
+   globals[args[0]]=1;
+   return;}
+  if(mn===".byte"){
+   args.forEach(function(v){
+    var e=exprVal(v);
+    if(section==="data")a.data.push((e.v||0)&255);
+    else a.raw(e.v||0);});
+   return;}
+  if(mn===".word"){
+   args.forEach(function(v){
+    var e=exprVal(v);
+    if(section==="data"){
+     a.dataAlign();
+     var at=a.data.length;
+     a.data.push((e.add||e.v||0)&255,
+      ((e.add||e.v||0)>>8)&255);
+     if(e.sym)a.dreloc.push({off:at,sym:e.sym,pcrel:false});
+    }else{
+     var at2=a.words.length;
+     a.raw(e.add||e.v||0,".word\t"+v);
+     if(e.sym)a.reloc.push({off:at2*2,sym:e.sym,
+      pcrel:false});}});
+   return;}
+  if(mn===".blkb"||mn===".blkw"){
+   var n=parseInt(rest,10)*(mn===".blkw"?2:1);
+   if(section==="bss")a.bss+=n;
+   else for(var j=0;j<n;j++)a.data.push(0);
+   return;}
+  if(mn===".ascii"||mn===".asciz"){
+   var sm=rest.match(/"([^"]*)"/);
+   if(sm){
+    for(var k=0;k<sm[1].length;k++)
+     a.data.push(sm[1].charCodeAt(k)&255);
+    if(mn===".asciz")a.data.push(0);}
+   return;}
+  section="text";
+  if(DOUBLE[mn]){
+   a.ins2(mn,DOUBLE[mn],operand(args[0]),operand(args[1]));
+   return;}
+  if(SINGLE[mn]){
+   a.ins1(mn,SINGLE[mn],operand(args[0]));return;}
+  if(BRANCH[mn]){
+   a.branch(mn,BRANCH[mn],args[0]);return;}
+  if(EIS[mn]){
+   // mul src,reg in our dialect; ash $n,reg too
+   var src=operand(args[0]);
+   var reg=regNum(args[1]);
+   a.raw(EIS[mn]|(reg<<6)|((src.mode&7)<<3)|(src.reg&7),
+    mn+"\t"+args[0]+","+args[1]);
+   if(src.ext!==undefined){
+    var at3=a.words.length;
+    a.words.push(src.ext&65535);
+    if(src.sym)a.reloc.push({off:at3*2,sym:src.sym,
+     pcrel:!!src.pcrel});}
+   return;}
+  if(mn==="jsr"){
+   var dst=operand(args[1]);
+   a.raw(0o004000|(regNum(args[0])<<6)|
+    ((dst.mode&7)<<3)|(dst.reg&7),
+    "jsr\t"+args[0]+","+args[1]);
+   if(dst.ext!==undefined){
+    var at4=a.words.length;
+    a.words.push(dst.ext&65535);
+    if(dst.sym)a.reloc.push({off:at4*2,sym:dst.sym,
+     pcrel:!!dst.pcrel});}
+   return;}
+  if(mn==="rts"){a.raw(0o000200|regNum(args[0]||"pc"),
+   "rts\t"+(args[0]||"pc"));return;}
+  if(mn==="sob"){
+   // label form only in hand asm
+   var at5=a.words.length;
+   a.raw(0o077000|(regNum(args[0])<<6),
+    "sob\t"+args[0]+","+args[1]);
+   a.fix.push({at:at5,label:args[1],kind:"sob"});
+   return;}
+  if(mn==="sys"||mn==="trap"){
+   var num=args[0]==="indir"?0:
+    args[0]==="exit"?1:parseInt(args[0],10);
+   a.raw(0o104400|(num&255),"sys\t"+args[0]);
+   return;}
+  if(mn==="emt"){a.raw(0o104000|(parseInt(args[0],10)&255),
+   "emt\t"+args[0]);return;}
+  if(mn==="bpt"){a.raw(3,"bpt");return;}
+  if(mn==="halt"){a.raw(0,"halt");return;}
+  if(mn==="nop"){a.raw(0o000240,"nop");return;}
+  if(mn==="cfcc"||mn==="setf"||mn==="setd"||mn==="seti"||
+     mn==="setl"){
+   a.raw({cfcc:0o170000,setf:0o170001,setd:0o170011,
+    seti:0o170002,setl:0o170012}[mn],mn);
+   return;}
+  if(FP[mn]){
+   var ac=0,opnd=args[0];
+   if(args[1]&&/^ac\d$/.test(args[1])){
+    ac=+args[1][2];}
+   if(args[0]&&/^ac\d$/.test(args[0])&&args[1]){
+    ac=+args[0][2];opnd=args[1];}
+   var o=operand(opnd);
+   a.raw(FP[mn]|(ac<<6)|((o.mode&7)<<3)|(o.reg&7),
+    mn+"\t"+rest);
+   if(o.ext!==undefined){
+    var at6=a.words.length;
+    a.words.push(o.ext&65535);
+    if(o.sym)a.reloc.push({off:at6*2,sym:o.sym,
+     pcrel:!!o.pcrel});}
+   return;}
+  fail("bad instruction "+mn);
+ });
+ // sob fixups
+ a.fix=a.fix.filter(function(f){
+  if(f.kind!=="sob")return true;
+  var target=a.labels[f.label];
+  if(target===undefined)fail(f.label+" undefined");
+  var off=(f.at*2+2-target)/2;
+  a.words[f.at]|=off&63;
+  return false;});
+ var obj=a.finish();
+ var defined={};
+ obj.syms.forEach(function(s){defined[s.name]=1;});
+ var undef={};
+ obj.treloc.concat(obj.dreloc).forEach(function(r){
+  if(!defined[r.sym])undef[r.sym]=1;});
+ Object.keys(undef).forEach(function(n){
+  obj.syms.push({name:n,type:"U",value:0});});
+ return obj;
 }
 function ccWriteOut(path,data,mode){
  var w=writeFile(path,data,false);
@@ -4756,14 +7887,15 @@ function runCc(args,stdin){
   if(!canRead(node)){lastStatus=1;
    return "cc: "+inp+": cannot open\n";}
   if(/\.c$/.test(inp))sources.push({name:inp,text:node.content});
+  else if(/\.s$/.test(inp)){
+   try{objects.push(ccAssemble(node.content,inp));}
+   catch(e){lastStatus=1;
+    return (e&&e.asErr)?e.asErr:"as: "+inp+": "+e+"\n";}}
   else if(/\.o$/.test(inp)){
-   var payload=ccDecodePayload(node.content);
-   if(!payload||payload.kind!=="obj"){lastStatus=1;
+   var obj=aoutParse(node.content);
+   if(!obj||obj.flag){lastStatus=1;
     return "ld: "+inp+": bad magic\n";}
-   objects.push(payload);
-   payload.sources.forEach(function(s){sources.push(s);});
-   payload.libs.forEach(function(l){
-    if(libs.indexOf(l)<0)libs.push(l);});
+   objects.push(obj);
   }
   else if(/\.a$/.test(inp)){}
   else{lastStatus=1;
@@ -4778,12 +7910,11 @@ function runCc(args,stdin){
     ppOut+=ccExpandDefines(text,defs).replace(/\n{3,}/g,"\n\n")+"\n";});
    lastStatus=0;return ppOut;
   }
-  var prog=ccParseProgram(sources,defines);
-  var undefinedSyms=ccCheckProgram(prog,libs,mode==="link");
   if(mode==="asm"){
    var asmErr="";
    sources.forEach(function(s){
     var single=ccParseProgram([s],defines);
+    ccCheckProgram(single,libs,false);
     var out=outName&&sources.length===1?outName:
      s.name.replace(/.*\//,"").replace(/\.c$/,".s");
     var w=ccWriteOut(out,ccAsm(single,s.name),0o644&~umaskVal);
@@ -4793,57 +7924,51 @@ function runCc(args,stdin){
   if(mode==="compile"){
    var cErr="";
    sources.forEach(function(s){
+    var single=ccParseProgram([s],defines);
+    ccCheckProgram(single,libs,false);
+    var obj=ccCompileObject(single);
     var out=outName&&sources.length===1?outName:
      s.name.replace(/.*\//,"").replace(/\.c$/,".o");
-    var payload={kind:"obj",sources:[s],libs:libs};
-    var w=ccWriteOut(out,ccMakeAout(payload,s.text.length),
-     0o644&~umaskVal);
+    var w=ccWriteOut(out,aoutBytes(obj,false),0o644&~umaskVal);
     if(w)cErr+=w;});
    lastStatus=cErr?1:0;return cErr;
   }
-  if(undefinedSyms.length){
-   lastStatus=1;
-   return "ld: Undefined:\n"+undefinedSyms.map(function(s){
-    return "\t_"+s;}).join("\n")+"\n";
+  var prog=sources.length?
+   ccParseProgram(sources,defines):
+   {funcs:{},globals:[],structs:{},typedefs:{},enums:{},
+    protos:{}};
+  if(sources.length){
+   var undefinedSyms=ccCheckProgram(prog,libs,true);
+   // names the .o files bring are not undefined
+   var brought={};
+   objects.forEach(function(o){
+    o.syms.forEach(function(s){
+     if(s.type!=="U"&&s.name[0]==="_")
+      brought[s.name.slice(1)]=1;});});
+   undefinedSyms=undefinedSyms.filter(function(s){
+    return !brought[s];});
+   if(undefinedSyms.length){
+    lastStatus=1;
+    return "ld: Undefined:\n"+undefinedSyms.map(function(s){
+     return "\t_"+s;}).join("\n")+"\n";
+   }
+   objects.push(ccCompileObject(prog));
   }
-  var srcLen=sources.reduce(function(a,s){return a+s.text.length;},0);
-  var payload2={kind:"exe",sources:sources,libs:libs,defines:defines};
-  var werr=ccWriteOut(outName||"a.out",ccMakeAout(payload2,srcLen),
-   0o777&~umaskVal);
+  var linked=ccLinkProgram(prog,libs,objects);
+  if(linked.undef){
+   lastStatus=1;
+   return "ld: Undefined:\n"+linked.undef.map(function(s){
+    return "\t"+s;}).join("\n")+"\n";}
+  var werr=ccWriteOut(outName||"a.out",
+   aoutBytes(linked,true),0o777&~umaskVal);
   if(werr){lastStatus=1;return werr;}
   lastStatus=0;return "";
  }catch(e){
   if(e&&e.ccCompile){lastStatus=1;return e.ccCompile;}
+  if(e&&e.ldErr){lastStatus=1;return e.ldErr;}
+  if(e&&e.asErr){lastStatus=1;return e.asErr;}
   throw e;
  }
-}
-function runAout(content,argv,stdin,cmdName){
- var payload=ccDecodePayload(content);
- if(!payload||payload.kind!=="exe")
-  return{out:"",err:cmdName+": cannot execute\n",status:1};
- try{
-  var prog=ccParseProgram(payload.sources,payload.defines||{});
-  var res=ccRunProgram(prog,payload.libs||[],
-   [cmdName].concat(argv),stdin);
-  lastStatus=res.status;
-  return{out:res.out,status:res.status};
- }catch(e){
-  if(e&&e.ccTrap){
-   try{writeFile("core","core dump: "+cmdName+
-    " signal "+e.sig+"\n",false);}catch(e2){}
-   lastStatus=128+e.sig;
-   return{out:"",err:e.ccTrap+" - core dumped\n",
-    status:128+e.sig};
-  }
-  if(e&&e.ccCompile){
-   lastStatus=1;return{out:"",err:e.ccCompile,status:1};}
-  throw e;
- }
-}
-function ccFileKind(content){
- var p=ccDecodePayload(content);
- if(!p)return null;
- return p.kind==="obj"?"pdp-11 relocatable":"pdp-11 executable";
 }
 
 // ---- awk, a small one ----
@@ -6225,7 +9350,7 @@ function dispatchExec(argv,stdin,ctx,exe,exePath){
    return{sentinel:out,status:0};
   var status;
   if(out==="__FAIL__"){out="";status=1;}
-  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc","fsck","mkfs","mount","umount","crypt","more"].indexOf(base)>=0)status=lastStatus;
+  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc","fsck","mkfs","mount","umount","crypt","more","as","ld","nm","size","strip","adb"].indexOf(base)>=0)status=lastStatus;
   else status=statusOf(out,base);
   lastStatus=status;
   if(looksLikeError(out)&&status!==0)return{out:"",err:out,status:status};
