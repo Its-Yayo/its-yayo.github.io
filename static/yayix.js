@@ -62,7 +62,7 @@ function freshFS(){return D({
  etc:D({
   passwd:F("root::0:0:the superuser:/:/bin/sh\ndaemon::1:1:system daemons:/:/bin/sh\nbin::2:2:binary owner:/bin:/bin/sh\nsys::3:3:system:/usr/sys:/bin/sh\nadm::4:4:accounting:/usr/adm:/bin/sh\nuucp::5:5:unix to unix copy:/usr/spool/uucppublic:/bin/sh\nnobody::32767:32767:unprivileged user:/nonexistent:/bin/sh\nyayo::1000:1000:Yayo:/usr/yayo:/bin/sh\n"),
   group:F("root::0:\ndaemon::1:\nbin::2:\nsys::3:\nadm::4:\nuucp::5:\nyayo::1000:\n"),
-  motd:F("Welcome to Yayix 1.0.1.\nIt is a toy system, simulated.\nNothing here is real.\nRead README. Type help for\ncommands. Reload to reboot.\nBe careful as root.\n"),
+  motd:F("Yayix 1.0.1\n\nPlease log out when done.\n"),
   rc:F("echo 'booting yayix'\ndate\ncron\nupdate\n")
  }),
  tmp:D({},0o1777),
@@ -10245,16 +10245,32 @@ function doLogout(){
 function submitLogin(){
  var name=buf.trim();buf="";print("login: "+(ttyS.echo?name:""));
  var u=users()[name];
- if(!u){phase="wait";setPrompt();print("login incorrect");
-  setTimeout(function(){phase="login";setPrompt();focusTerm();},1000);return;}
- env.USER=name;env.LOGNAME=name;curOwner=name;env.HOME=u.home;env.SHELL=u.shell;
- if(gettyProc){reapProc(gettyProc);gettyProc=null;}
- spawnSh(name);
- cwd=(nodeAt(u.home)&&nodeAt(u.home).type==="d")?pathOf(u.home):"/";oldcwd=cwd;env.PWD=cwd;
- phase="shell";
- var motd=nodeAt("/etc/motd");if(motd)print(motd.content);
- flushNotices();
- setPrompt();focusTerm();
+ phase="wait";setPrompt();
+ // login reads the password file, the motd and the mail
+ // spool, then execs the shell. the heads seek and sh
+ // loads: a pause, as it was, not an instant prompt.
+ var wait=420+diskSeekMs("rk0","/etc/passwd")+
+  diskSeekMs("rk0","/etc/motd")+
+  diskSeekMs("rk0",u?u.home:"/")+
+  diskSeekMs("rk0","/bin/sh");
+ setTimeout(function(){
+  if(!u){print("login incorrect");
+   setTimeout(function(){phase="login";setPrompt();focusTerm();},600);
+   return;}
+  env.USER=name;env.LOGNAME=name;curOwner=name;
+  env.HOME=u.home;env.SHELL=u.shell;
+  if(gettyProc){reapProc(gettyProc);gettyProc=null;}
+  spawnSh(name);
+  cwd=(nodeAt(u.home)&&nodeAt(u.home).type==="d")?pathOf(u.home):"/";
+  oldcwd=cwd;env.PWD=cwd;
+  var motd=nodeAt("/etc/motd");
+  if(motd&&motd.content)print(motd.content);
+  var mail=nodeAt("/usr/spool/mail/"+name);
+  if(mail&&mail.content)print("You have mail.");
+  setTimeout(function(){
+   phase="shell";flushNotices();setPrompt();focusTerm();
+  },220);
+ },wait);
 }
 // boot, the 1979 way: the console sits at # until the operator
 // types boot, the bootstrap asks Boot :, the operator names the
