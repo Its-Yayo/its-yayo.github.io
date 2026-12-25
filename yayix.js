@@ -62,8 +62,8 @@ function freshFS(){return D({
  etc:D({
   passwd:F("root::0:0:the superuser:/:/bin/sh\ndaemon::1:1:system daemons:/:/bin/sh\nbin::2:2:binary owner:/bin:/bin/sh\nsys::3:3:system:/usr/sys:/bin/sh\nadm::4:4:accounting:/usr/adm:/bin/sh\nuucp::5:5:unix to unix copy:/usr/spool/uucppublic:/bin/sh\nnobody::32767:32767:unprivileged user:/nonexistent:/bin/sh\nyayo::1000:1000:Yayo:/usr/yayo:/bin/sh\n"),
   group:F("root::0:\ndaemon::1:\nbin::2:\nsys::3:\nadm::4:\nuucp::5:\nyayo::1000:\n"),
-  motd:F("Yayix 1.0.1\n\nPlease log out when done.\n"),
-  rc:F("echo 'booting yayix'\ndate\ncron\nupdate\n/usr/lib/uucp/uucico\n")
+  motd:F("Yayix 2.0\n\nPlease log out when done.\n"),
+  rc:F("echo 'booting yayix 2.0'\ndate\ncron\nupdate\n/usr/lib/uucp/uucico\n")
  }),
  tmp:D({},0o1777),
  usr:D({
@@ -76,7 +76,7 @@ function freshFS(){return D({
   src:D({README:F("small tools, sharp edges.\n")})
  }),
  yayix:F("yayix kernel, pdp-11/70, text+data 64k\n"+"\u0000".repeat(4096),0o755),
- "README":F("yayix 1.0.1\n\nIt is a small system. It runs\nin your browser, and it does not\nleave it. I made it as a toy.\n\nIt has a shell, an editor, and\nsmall tools. It has a disk, a\ntape, and a console. You can\nbreak it. Reload, and it boots\nagain.\n\nBoot it:\n  boot\n  rk(0,0)yayix\n  ^D (or exit)\n\nTry:\n  ls -l /\n  cat /etc/motd\n  ed notes\n  help\n\nI built it with plain HTML, CSS,\nand JavaScript. It runs in your\nbrowser, and it has no server.\nIts files live in memory, and a\nreload resets it.\n\n--\n\nCopyright (c) Yayo.\n\nIt is NOT UNIX V7. It is a toy\nkernel, and I call it Yayix. I\nmade it inspired by UNIX V7.\n\nI had the idea to put it inside\nmy personal blog, Yayo's Mind,\nbecause I am a big fan of the\nhistory of C, UNIX, BSD, SunOS,\nSolaris, IRIX, and Unix in\ngeneral.\n\nI made it between an LLM and me,\nwith my instructions and my\nknowledge of JavaScript. I will\nchange things in it myself in\nthe future, when I can. It is\nnot my number one priority now,\nbecause of my studies.\n\n-- Yayo\n"),
+ "README":F("yayix 2.0\n\nIt is a small system. It runs\nin your browser, and it does not\nleave it. I made it as a toy.\n\nIt has a shell, an editor, and\nsmall tools. It has a disk, a\ntape, and a console. You can\nbreak it. Reload, and it boots\nagain.\n\nBoot it:\n  boot\n  rk(0,0)yayix\n  ^D (or exit)\n\nTry:\n  ls -l /\n  cat /etc/motd\n  ed notes\n  help\n\nI built it with plain HTML, CSS,\nand JavaScript. It runs in your\nbrowser, and it has no server.\nIts files live in memory, and a\nreload resets it.\n\n--\n\nCopyright (c) Yayo.\n\nIt is NOT UNIX V7. It is a toy\nkernel, and I call it Yayix. I\nmade it inspired by UNIX V7.\n\nI had the idea to put it inside\nmy personal blog, Yayo's Mind,\nbecause I am a big fan of the\nhistory of C, UNIX, BSD, SunOS,\nSolaris, IRIX, and Unix in\ngeneral.\n\nI made it between an LLM and me,\nwith my instructions and my\nknowledge of JavaScript. I will\nchange things in it myself in\nthe future, when I can. It is\nnot my number one priority now,\nbecause of my studies.\n\n-- Yayo\n"),
  notes:F("observacion\npresencia\nintencion\ncalma\n")
 });}
 var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null;
@@ -2366,7 +2366,7 @@ function runOne(argv,stdin){
  case "uname":{
   bad=badOpt("asnrvm","uname [-asnrvm]");if(bad)return bad;
   if(rest().length)return usage("uname [-asnrvm]");
-  var f=flags(),fields={s:"Yayix",n:"yayo",r:"1.0.1",v:"#1",m:"PDP-11/70"},pick=[];
+  var f=flags(),fields={s:"Yayix",n:"yayo",r:"2.0",v:"#1",m:"PDP-11/70"},pick=[];
   if(!f)pick=["s"];else if(f.indexOf("a")>=0)pick=["s","n","r","v","m"];
   else "snrvm".split("").forEach(function(k){if(f.indexOf(k)>=0)pick.push(k);});
   return pick.map(function(k){return fields[k];}).join(" ")+"\n";}
