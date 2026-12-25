@@ -102,15 +102,23 @@ function ttyDefaults(){return{baud:9600,echo:true,raw:false,
 // packs: 203 cylinders, heads that sit where the last seek
 // left them, and a pack that must spin up before it is ready.
 var tape={online:false,pos:0,files:[]};
-var disks={rk0:{size:4872,isize:304,dirty:false,formatted:true,orphans:[],
+var disks={rk0:{size:4872,isize:304,dirty:false,dirtyBufs:0,formatted:true,orphans:[],
   spinning:true,cyl:0},
- rk1:{size:4872,isize:304,dirty:false,formatted:false,fs:null,
+ rk1:{size:4872,isize:304,dirty:false,dirtyBufs:0,formatted:false,fs:null,
   mountPoint:null,saved:null,orphans:[],spinning:false,cyl:0}};
-function markDirty(path){
+function markDirty(path,bufs){
  var abs=path?pathOf(path):cwd;
- if(disks.rk1.mountPoint&&(abs===disks.rk1.mountPoint||
-   abs.indexOf(disks.rk1.mountPoint+"/")===0))disks.rk1.dirty=true;
- else disks.rk0.dirty=true;
+ var d=(disks.rk1.mountPoint&&(abs===disks.rk1.mountPoint||
+   abs.indexOf(disks.rk1.mountPoint+"/")===0))?disks.rk1:disks.rk0;
+ d.dirty=true;
+ // modified buffers waiting for update/sync; the cache is
+ // finite, so the count stops at its size
+ d.dirtyBufs=Math.min(48,(d.dirtyBufs||0)+(bufs||1));
+}
+function clearDirty(name){
+ if(name){disks[name].dirty=false;disks[name].dirtyBufs=0;return;}
+ disks.rk0.dirty=false;disks.rk0.dirtyBufs=0;
+ disks.rk1.dirty=false;disks.rk1.dirtyBufs=0;
 }
 // causal scarcity: 512-byte blocks, 64-byte inodes, 14-char names.
 // usage is derived from the tree itself, so df, du, fsck and
@@ -313,7 +321,7 @@ function perm(n){var s=n.type==="d"?"d":(n.type==="c"?"c":"-"),m=n.mode;
  if(m&0o2000)s=s.slice(0,6)+(m&0o010?"s":"S")+s.slice(7);
  if(m&0o1000)s=s.slice(0,9)+(m&0o001?"t":"T");
  return s;}
-function print(s){if(s===undefined||s==="")return;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();}
+function print(s){if(s===undefined||s==="")return null;var d=document.createElement("div");d.textContent=String(s).replace(/\n$/,"");out.appendChild(d);scroll();return d;}
 function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
 var contBuf="";
@@ -510,20 +518,53 @@ function panicText(msg){
  dead=true;phase="panic";
  return "__PANIC__\npanic: "+msg+"\nsyncing disks... done\n\nhalted. reload to reboot.\n";
 }
-// a panic is never silent: one line at a time, scrolled into
-// view, keyboard dead until reload. era style, no prompt after.
+// how long the panic sync takes: a base for the superblocks,
+// then each modified buffer is a write and the heads travel
+// from wherever the last seek left them. scaled down from
+// the real pack, capped, so a dirty machine pauses longer
+// than a clean one but nobody waits out a real sync.
+function panicSyncMs(){
+ var bufs=0,seek=0;
+ ["rk0","rk1"].forEach(function(k){
+  var d=disks[k];
+  if(k==="rk1"&&!d.mountPoint&&!d.dirty)return;
+  var b=d.dirtyBufs||(d.dirty?4:0);
+  bufs+=b;
+  if(b)seek+=d.cyl||0;
+ });
+ return Math.min(5000,1400+bufs*110+seek*2);
+}
+var panicShown=false;
+// a panic is never silent, and never instant: the panic line,
+// then syncing disks... while the buffers go out, done when
+// they are out, a breath, then halted. keyboard dead until
+// reload, no prompt after. era style.
 function showPanic(text){
  dead=true;phase="panic";moreState=null;ed=null;
+ if(panicShown)return;
+ panicShown=true;
  var body=String(text||"").replace(/^\n+/,"").replace(/\n+$/,"");
- if(body.indexOf("panic:")<0)
-  body="panic: root file system gone\nsyncing disks... done\n\nhalted. reload to reboot.";
- print("");
- body.split("\n").forEach(function(l){print(l||" ");});
+ var line="panic: root file system gone";
+ body.split("\n").forEach(function(l){
+  if(l.indexOf("panic:")===0)line=l;});
+ print(line);
+ var syncLine=print("syncing disks...");
  lineEl.textContent="";
  scroll();
  if(window.requestAnimationFrame)
   requestAnimationFrame(function(){scroll();});
- setTimeout(scroll,60);
+ var syncMs=panicSyncMs();
+ setTimeout(function(){
+  clearDirty();
+  if(syncLine)syncLine.textContent="syncing disks... done";
+  scroll();
+  setTimeout(function(){
+   print(" ");
+   print("halted. reload to reboot.");
+   lineEl.textContent="";
+   scroll();
+  },1200+Math.round(syncMs/10));
+ },syncMs);
 }
 
 // magnetic tape, mt0. a file mark ends each file on the tape.
@@ -1087,7 +1128,7 @@ function schedTick(){
  uucpTick();
  if(updateProc&&updateProc.state!=="Z"&&now-lastUpdateAt>=30000){
   lastUpdateAt=now;
-  disks.rk0.dirty=false;disks.rk1.dirty=false;}}
+  clearDirty();}}
 function startScheduler(){
  if(schedTimer)return;
  schedTimer=setInterval(schedTick,100);}
@@ -2343,7 +2384,7 @@ function runOne(argv,stdin){
   bad=badOpt("alFe","sl [-alFe]");if(bad)return bad;
   if(rest().length)return usage("sl [-alFe]");
   return "__SL__"+flags();}
- case "sync":disks.rk0.dirty=false;disks.rk1.dirty=false;return "";
+ case "sync":clearDirty();return "";
  case "yes":{
   // foreground, background and piped yes are real processes,
   // handled before this. in a script or command substitution
@@ -3125,7 +3166,7 @@ function runOne(argv,stdin){
    var mdir=nodeAt(mounts[mi][1]);
    if(mdir&&disks.rk1.saved)mdir.children=disks.rk1.saved;
    disks.rk1.saved=null;disks.rk1.mountPoint=null;
-   disks.rk1.dirty=false;
+   clearDirty("rk1");
   }
   mounts.splice(mi,1);lastStatus=0;return "";}
  case "mkfs":{
@@ -3145,7 +3186,7 @@ function runOne(argv,stdin){
   var blocks=args.length>1?parseInt(args[1],10):4872;
   if(!/^\d+$/.test(args[1]||"4872")||blocks<100||blocks>4872){
    lastStatus=1;return err("bad size: "+args[1]+" (100 to 4872 blocks)");}
-  disks.rk1.size=blocks;disks.rk1.formatted=true;disks.rk1.dirty=false;
+  disks.rk1.size=blocks;disks.rk1.formatted=true;clearDirty("rk1");
   disks.rk1.isize=Math.max(16,Math.floor(blocks/16));
   disks.rk1.orphans=[];
   var lf=D({},0o755);lf.owner="root";
@@ -3195,7 +3236,7 @@ function runOne(argv,stdin){
    if(env.USER!=="root"){
     fout+="fsck: must be superuser to repair\n";lastStatus=1;
     return fout;}
-   disk.dirty=false;
+   clearDirty(fname);
    fout+="** File system was modified\n";
   }
   lastStatus=0;return fout;}
@@ -7232,7 +7273,7 @@ function pdpSyscallInner(m,num,args){
       return err(28);}
     }else fd.node.content=next;
     fd.off+=out.length;
-    markDirty(fd.path);
+    markDirty(fd.path,1+Math.ceil(out.length/4096));
    }else return err(9);
    return ok(count);}
   case 5:case 8:{ // open, creat
@@ -7448,7 +7489,7 @@ function pdpSyscallInner(m,num,args){
    m.wrD(a0+4,ms%1000);m.wrD(a0+6,0);m.wrD(a0+8,0);
    return ok(0);}
   case 36: // sync
-   disks.rk0.dirty=false;disks.rk1.dirty=false;
+   clearDirty();
    return ok(0);
   case 37:{ // kill
    var pid2=a0&32768?a0-65536:a0,sig=args[0];
@@ -9514,7 +9555,7 @@ function writeFile(path,data,append){
  if(ex&&ex.type==="c")return null; // a device swallows it
  if(ex){
   if(!canWrite(ex))return path+": permission denied\n";
-  markDirty(path);
+  markDirty(path,1+Math.ceil(data.length/4096));
   var u=fsUsage(diskOfPath(path));
   var room=append?ex.content.length+u.freeBlocks*512
    :(u.freeBlocks+nodeBlocks(ex))*512;
@@ -9529,7 +9570,7 @@ function writeFile(path,data,append){
  if(!canWriteDir(pp.parent))return path+": cannot create\n";
  var cc=createCheck(path,pp.parent,0);
  if(cc)return cc;
- markDirty(path);
+ markDirty(path,1+Math.ceil(data.length/4096));
  var nf=F("",0o666&~umaskVal);nf.mtime=Date.now();
  inheritGroup(nf,pp.parent);
  pp.parent.children[pp.name]=nf;
