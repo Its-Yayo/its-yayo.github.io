@@ -86,7 +86,14 @@ var moreState=null,captureDepth=0; // more pager, and stdout captured away from 
 var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0","/"]];
 var env={HOME:"/",PATH:"/bin:/usr/bin",USER:"root",LOGNAME:"root",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
 var effGroup=null; // setgid execution, else the user primary group
-var ttyS={baud:9600,echo:true,raw:false}; // console state, stty and ioctl share it
+// tty line discipline, the V7 way: erase # and kill @ by
+// default, intr ^C, quit ^\, eof ^D, stop ^S, start ^Q.
+// stty and ioctl share this one state; getty resets it sane.
+var ttyS=ttyDefaults(), ttyHeld="";
+function ttyDefaults(){return{baud:9600,echo:true,raw:false,
+ cbreak:false,crmod:true,tabs:true,erase:"#",kill:"@",
+ intr:"\x03",quit:"\x1c",eof:"\x04",start:"\x11",stop:"\x13",
+ stopped:false};}
 var tape={online:false,pos:0,files:[]}; // mt0: files separated by file marks, pos = next file
 var disks={rk0:{size:4872,isize:304,dirty:false,formatted:true,orphans:[]},
  rk1:{size:4872,isize:304,dirty:false,formatted:false,fs:null,mountPoint:null,saved:null,orphans:[]}};
@@ -168,17 +175,62 @@ function unlinkEntry(parent,name,path){
  else orphanTree(n,diskOfPath(path||"/"));
  markDirty(path||cwd);
  return n;}
-function ttyMode(a){
- if(a==="sane"){ttyS={baud:9600,echo:true,raw:false};return true;}
- if(a==="echo")ttyS.echo=true;
- else if(a==="-echo")ttyS.echo=false;
- else if(a==="raw")ttyS.raw=true;
- else if(a==="-raw"||a==="cooked")ttyS.raw=false;
- else if(a==="-cooked")ttyS.raw=true;
- else if(["110","300","1200","2400","4800","9600"].indexOf(a)>=0)ttyS.baud=+a;
- else return false;
- return true;
-}
+function ttyCharName(c){
+ if(!c)return "undef";
+ var n=c.charCodeAt(0);
+ if(n===127)return "^?";
+ if(n<32)return "^"+String.fromCharCode(n+64);
+ return c;}
+function ttyParseChar(v){
+ if(v==="undef")return "";
+ if(v.length===2&&v[0]==="^"){
+  if(v[1]==="?")return "\x7f";
+  var n=v[1].toUpperCase().charCodeAt(0)-64;
+  return n>=0&&n<32?String.fromCharCode(n):null;}
+ return v.length===1?v:null;}
+// set modes from a list, stty style. returns the bad mode, or ""
+function ttyModes(args){
+ var speeds=["50","75","110","134","150","200","300","600",
+  "1200","1800","2400","4800","9600","19200"];
+ var chars=["erase","kill","intr","quit","eof","start","stop"];
+ for(var i=0;i<args.length;i++){
+  var a=args[i];
+  if(a==="sane")ttyS=ttyDefaults();
+  else if(a==="ek"){ttyS.erase="#";ttyS.kill="@";}
+  else if(a==="echo")ttyS.echo=true;
+  else if(a==="-echo")ttyS.echo=false;
+  else if(a==="raw"||a==="-cooked"){ttyS.raw=true;ttyS.cbreak=false;}
+  else if(a==="-raw"||a==="cooked"){ttyS.raw=false;ttyS.cbreak=false;}
+  else if(a==="cbreak"){ttyS.cbreak=true;ttyS.raw=false;}
+  else if(a==="-cbreak")ttyS.cbreak=false;
+  else if(a==="crmod"||a==="-nl")ttyS.crmod=true;
+  else if(a==="-crmod"||a==="nl")ttyS.crmod=false;
+  else if(a==="tabs")ttyS.tabs=true;
+  else if(a==="-tabs")ttyS.tabs=false;
+  else if(speeds.indexOf(a)>=0)ttyS.baud=+a;
+  else if(chars.indexOf(a)>=0){
+   if(i+1>=args.length)return a;
+   var c=ttyParseChar(args[++i]);
+   if(c===null)return args[i];
+   ttyS[a]=c;}
+  else return a;}
+ return "";}
+function ttyMode(a){return ttyModes([a])==="";}
+function ttyFlags(){
+ var f=[ttyS.echo?"echo":"-echo"];
+ if(ttyS.raw)f.push("raw");
+ else if(ttyS.cbreak)f.push("cbreak");
+ f.push(ttyS.crmod?"crmod":"-crmod");
+ if(!ttyS.tabs)f.push("-tabs");
+ if(ttyS.stopped)f.push("stopped");
+ return f.join(" ");}
+function ttyDescribe(){
+ return "speed "+ttyS.baud+" baud; erase = "+
+  ttyCharName(ttyS.erase)+"; kill = "+ttyCharName(ttyS.kill)+
+  "; intr = "+ttyCharName(ttyS.intr)+"; quit = "+
+  ttyCharName(ttyS.quit)+"; eof = "+ttyCharName(ttyS.eof)+
+  "; start = "+ttyCharName(ttyS.start)+"; stop = "+
+  ttyCharName(ttyS.stop)+"; "+ttyFlags();}
 function promptStr(){return env.USER==="root"?"# ":"$ ";}
 function users(){var n=null;try{n=root.children.etc.children.passwd;}catch(e){}var o={};if(!n||n.type!=="f")return o;n.content.split("\n").forEach(function(l){if(!l)return;var f=l.split(":");o[f[0]]={name:f[0],uid:+f[2],gid:+f[3],gecos:f[4],home:f[5],shell:f[6]};});return o;}
 function groups(){var n=null;try{n=root.children.etc.children.group;}catch(e){}
@@ -257,7 +309,8 @@ function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
 var contBuf="";
 function setPrompt(){
- lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"||phase==="run"?"":phase==="console"?"# "+buf+"\u2588":phase==="bootdev"?": "+buf+"\u2588":phase==="login"?"login: "+buf+"\u2588":(moreState&&!moreState.suspended)?morePromptText():(ed||dead?"":(contBuf?"> ":promptStr()))+buf+"\u2588";scroll();}
+ var shown=ttyS.echo?buf:""; // -echo: the line is not echoed
+ lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"||phase==="run"?"":phase==="console"?"# "+buf+"\u2588":phase==="bootdev"?": "+buf+"\u2588":phase==="login"?"login: "+shown+"\u2588":(moreState&&!moreState.suspended)?morePromptText():(ed||dead?"":(contBuf?"> ":promptStr()))+shown+"\u2588";scroll();}
 function incompleteInput(text){
  var stripped="",i=0,q=null;
  while(i<text.length){
@@ -386,7 +439,7 @@ var MAN={
  help:"help  list commands",
  sync:"sync  flush file system buffers to disk",
  cal:"CAL(1)\n\ncal [month] year\nprint a calendar. month 1-12, year 1-9999",
- stty:"stty [modes]\nprint or set terminal modes: sane, echo, -echo, raw, -raw",
+ stty:"STTY(1)\n\nstty [modes]\nprint or set terminal modes. no modes: print them.\ncooked line discipline: erase # deletes a character,\nkill @ deletes the line, \\# and \\@ are literal.\nmodes: sane, ek, echo, -echo, raw, -raw, cooked,\ncbreak, -cbreak, crmod, -crmod, nl, tabs, -tabs,\nspeed (110 300 1200 2400 4800 9600 19200), and\nerase/kill/intr/quit/eof/start/stop followed by a\ncharacter, ^X, or undef. ^S stops output, ^Q starts\nit again. raw: no editing, no signals. cbreak:\ncharacter at a time, signals still work",
  od:"OD(1)\n\nod [-bcdox] [file]\ndump file. -b bytes octal, -c chars, -d decimal, -o octal, -x hex",
  strings:"strings [file ...]  print printable strings in a file",
  sort:"SORT(1)\n\nsort [-rnu] [file ...]\nsort lines. -r reverse, -n numeric, -u unique",
@@ -401,7 +454,7 @@ var MAN={
  su:"su [-] [user]  become another user. - sets HOME and directory",
  expr:"EXPR(1)\n\nexpr arg ...\nevaluate: + - * / %, = != < <= > >=, length, substr, index, match",
  umask:"umask [mask]  shell builtin: print or set file creation mask (octal)",
- ioctl:"IOCTL(2)\n\nioctl device request [args]\ncontrol a device, simulated. tty: TIOCGETP, TIOCSETP [echo -echo\nraw -raw sane baud], TIOCGWINSZ, FIONREAD. disk: DKIOCINFO,\nDKIOCGSIZE. tape: MTIOCGET, MTIOCONL, MTIOCOFFL, MTIOCREW, MTIOCEOF",
+ ioctl:"IOCTL(2)\n\nioctl device request [args]\ncontrol a device. tty: TIOCGETP, TIOCSETP [stty modes],\nTIOCGWINSZ, FIONREAD. disk: DKIOCINFO, DKIOCGSIZE.\ntape: MTIOCGET, MTIOCONL, MTIOCOFFL, MTIOCREW, MTIOCEOF",
  exit:"exit [n]  shell builtin: end the session, back to login",
  logout:"logout  shell builtin: end the session, back to login",
  sh:"SH(1)\n\nsh [-c command] [file [args]]\nBourne shell, 1979 style. variables, $1.. $# $? $$, export,\nif/for/while/until/case, functions, `command`, <<EOF here-documents,\n> >> < 2> redirections, pipes, && || ; &, subshells ( ), { },\nquoting, glob * ? [...]. background jobs with &, $! is the pid,\nwait and trap are builtins. no aliases, no history, no ~,\nno fg/bg/^Z: job control is BSD, after 1979",
@@ -1086,6 +1139,7 @@ function yesTick(p){
  if(p.outFile==="/dev/null"){p.state="R";return;}
  if(!p.outFile||p.outFile==="/dev/tty"||p.outFile==="/dev/tty0"||
     p.outFile==="/dev/console"){
+  if(ttyS.stopped)return; // ^S: output held until ^Q
   // to the tty at baud rate, like everything else
   var chars=Math.max(p.yesLine.length,
    Math.floor((ttyS.baud/10)*0.05/scale));
@@ -1126,7 +1180,7 @@ function startPipeline(node,ctx,opts){
    var w=writeFile(opts.outFile,text,true);
    if(w&&typeof w==="string"&&!pipe.sinkError){
     pipe.sinkError=w;closeAll(13);}}
-  else if(opts.ttyStream)print(text);
+  else if(opts.ttyStream){if(ttyS.stopped)ttyHeld+=text;else print(text);}
   else finalOut+=text;}
  function closeAll(sig){
   procs2.forEach(function(p){
@@ -1415,8 +1469,8 @@ function armFgSleep(p){
 }
 function fgInterrupt(sig){
  if(!fgProc)return;
- if(sig===2)print("^C");
- if(sig===3)print("^\\");
+ if(sig===2&&ttyS.echo)print(ttyCharName(ttyS.intr));
+ if(sig===3&&ttyS.echo)print(ttyCharName(ttyS.quit));
  if(fgProc.pipeLeader){
   if(traps[sig]==="")return;
   var pipe=fgProc.pipeLeader;
@@ -2522,10 +2576,9 @@ function runOne(argv,stdin){
   for(var mm=1;mm<=12;mm++)yout+=monthCal(mm,yr)+"\n";
   return yout;}
  case "stty":{
-  if(!args.length)return wrapText("speed "+ttyS.baud+" baud; erase = ^?; kill = ^U; intr = ^C"+(ttyS.echo?"":"; -echo")+(ttyS.raw?"; raw":""))+"\n";
-  var okM=["sane","echo","-echo","raw","-raw","cooked","-cooked","110","300","1200","2400","4800","9600"];
-  for(var si=0;si<args.length;si++)if(okM.indexOf(args[si])<0)return err(args[si]+": unknown mode");
-  args.forEach(ttyMode);
+  if(!args.length)return wrapText(ttyDescribe())+"\n";
+  var badM=ttyModes(args);
+  if(badM)return err(badM+": unknown mode");
   return "";}
  case "ioctl":{
   if(args.length<2)return usage("ioctl device request [args]");
@@ -2546,11 +2599,12 @@ function runOne(argv,stdin){
     return "24 rows "+cols+" cols\n";}
    if(req==="TIOCGETP"){
     if(rargs.length)return einval();
-    return "ispeed "+ttyS.baud+" ospeed "+ttyS.baud+" erase ^? kill ^U flags "+(ttyS.echo?"echo":"-echo")+(ttyS.raw?" raw":" crmod")+"\n";}
+    return "ispeed "+ttyS.baud+" ospeed "+ttyS.baud+
+     " erase "+ttyCharName(ttyS.erase)+" kill "+
+     ttyCharName(ttyS.kill)+" flags "+ttyFlags()+"\n";}
    if(!rargs.length)return einval();
-   var okI=["sane","echo","-echo","raw","-raw","cooked","-cooked","110","300","1200","2400","4800","9600"];
-   for(var ii=0;ii<rargs.length;ii++)if(okI.indexOf(rargs[ii])<0)return err(rargs[ii]+": invalid argument");
-   rargs.forEach(ttyMode);
+   var badI=ttyModes(rargs);
+   if(badI)return err(badI+": invalid argument");
    return "";}
   if(req==="DKIOCINFO"||req==="DKIOCGSIZE"){
    if(!isDisk)return err(req+": inappropriate ioctl for device");
@@ -6659,7 +6713,9 @@ function startMore(payload,onDone){
   searching:false,searchBuf:"",lastSearch:(payload.opts||{}).search||"",
   shelling:false,shellBuf:"",coloning:false,colonBuf:"",
   countBuf:"",msg:payload.msg||"",lastCmd:" ",
-  suspended:false,onDone:onDone||null};
+  suspended:false,onDone:onDone||null,
+  ttyPrev:{raw:ttyS.raw,cbreak:ttyS.cbreak}};
+ ttyS.raw=false;ttyS.cbreak=true; // more reads a char at a time
  if(moreState.errors)print(moreState.errors);
  if(!moreState.files.length){finishMore(moreState.status);return;}
  if(moreState.opts.clear)clearScreen();
@@ -6667,6 +6723,8 @@ function startMore(payload,onDone){
 }
 function finishMore(status,msg){
  var st=moreState;moreState=null;lastStatus=status;
+ if(st&&st.ttyPrev){ttyS.raw=st.ttyPrev.raw;
+  ttyS.cbreak=st.ttyPrev.cbreak;}
  if(msg)print(msg);
  setPrompt();flushNotices();
  if(st&&st.onDone)st.onDone(status);
@@ -6733,7 +6791,7 @@ function moreRedraw(){
 }
 function resumeMore(){
  var st=moreState;if(!st)return;
- st.suspended=false;
+ st.suspended=false;ttyS.raw=false;ttyS.cbreak=true;
  // the file may have changed under ed; read it again
  var f=st.files[st.fi];
  if(f.name&&f.name!=="-"){
@@ -6883,6 +6941,8 @@ function moreKey(key,ctrl){
    if(!vf.name||vf.name==="-"){
     st.msg="more: no file to edit";setPrompt();return;}
    st.suspended=true;
+   if(st.ttyPrev){ttyS.raw=st.ttyPrev.raw;
+    ttyS.cbreak=st.ttyPrev.cbreak;} // ed gets the cooked tty
    startEd(vf.name);
    return;}
   case "!":
@@ -6954,7 +7014,9 @@ function startSl(f){
 }
 
 function doLogout(){
- // session ends, the fake disk stays
+ // session ends, the fake disk stays. getty resets the tty
+ // sane, so a raw or -echo shell cannot trap the next login
+ ttyS=ttyDefaults();ttyHeld="";
  singleUser=false;
  buf="";ed=null;moreState=null;history=[];hpos=0;lastStatus=0;umaskVal=0o022;
  cwd="/";oldcwd="/";curOwner="";
@@ -6967,7 +7029,7 @@ function doLogout(){
  phase="login";print("\n");setPrompt();focusTerm();
 }
 function submitLogin(){
- var name=buf.trim();buf="";print("login: "+name);
+ var name=buf.trim();buf="";print("login: "+(ttyS.echo?name:""));
  var u=users()[name];
  if(!u){phase="wait";setPrompt();print("login incorrect");
   setTimeout(function(){phase="login";setPrompt();focusTerm();},1000);return;}
@@ -7035,7 +7097,7 @@ function goMulti(){
 }
 function submit(){
  var line=buf;buf="";setPrompt();
- print((ed?"":(contBuf?"> ":promptStr()))+line);
+ print((ed?"":(contBuf?"> ":promptStr()))+(ttyS.echo?line:""));
  if(ed){edCmd(line);setPrompt();return;}
  if(!contBuf&&!line.trim()){setPrompt();return;}
  var full=contBuf?contBuf+line:line;
@@ -7050,7 +7112,11 @@ function printBaud(text,done){
  // large output arrives line by line, ls entries one by one,
  // cat a line at a time, not all at once. small output is
  // instant to the eye, as it was. ^C stops the stream.
- if(!text||text.length<=120){if(text)print(text);done();return;}
+ // small output is instant to the eye at 9600; at 300 baud
+ // even a line takes its time, and ^S holds it all
+ if(!text||(!ttyS.stopped&&
+   text.length<=Math.max(8,Math.floor(ttyS.baud/80)))){
+  if(text)print(text);done();return;}
  var lines=text.replace(/\n$/,"").split("\n");
  var perTick=(ttyS.baud/10)*0.04; // characters per 40ms tick, at the real rate
  var budget=0,li=0,shown=0;
@@ -7069,6 +7135,7 @@ function printBaud(text,done){
  }
  p.cb=function(d){finish(!!d.sig);};
  p.timer=setInterval(function(){
+  if(ttyS.stopped)return; // ^S: held until ^Q
   budget+=perTick;
   while(li<lines.length){
    var line=lines[li],cost=line.length+1-shown;
@@ -7127,19 +7194,61 @@ function finishSubmit(line){
  }catch(e){print("sh: internal error\n");setPrompt();}
 }
 // keys, no input element (password managers kept grabbing it)
+// input goes through the tty line discipline, like 1979:
+// cooked mode edits with erase/kill chars, intr/quit/eof
+// are signals, ^S/^Q hold and release output, raw turns
+// editing and signals off, cbreak keeps only the signals.
 var coarse=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
 if(!coarse)lineEl.removeAttribute("contenteditable");
 function focusTerm(){var t=coarse?lineEl:term;try{t.focus({preventScroll:true});}catch(e){t.focus();}}
+function promptPrefix(){return ed?"":(contBuf?"> ":promptStr());}
+function ttyKillLine(prefix){
+ if(ttyS.echo)print(prefix+(ttyS.echo?buf:"")+ttyCharName(ttyS.kill));
+ buf="";setPrompt();}
+function ttyAddChar(ch,prefix){
+ if(ttyS.raw||ttyS.cbreak){buf+=ch;setPrompt();return;}
+ var escaped=buf.endsWith("\\")&&!buf.endsWith("\\\\");
+ if(ttyS.erase&&ch===ttyS.erase){
+  // \# is a literal #, the 1979 escape
+  buf=escaped?buf.slice(0,-1)+ch:buf.slice(0,-1);
+  setPrompt();return;}
+ if(ttyS.kill&&ch===ttyS.kill){
+  if(escaped){buf=buf.slice(0,-1)+ch;setPrompt();return;}
+  ttyKillLine(prefix);return;}
+ buf+=ch;setPrompt();}
+function ttyCtrlCode(e){
+ if(!(e.ctrlKey||e.metaKey)||!e.key||e.key.length!==1)return "";
+ var n=e.key.toUpperCase().charCodeAt(0)-64;
+ return n>=0&&n<32?String.fromCharCode(n):"";}
+function ttyFlow(code){
+ // ^S/^Q are flow control, not signals; raw turns them off
+ if(ttyS.raw)return false;
+ if(code&&code===ttyS.stop){ttyS.stopped=true;return true;}
+ if(code&&code===ttyS.start){
+  ttyS.stopped=false;
+  if(ttyHeld){var held=ttyHeld;ttyHeld="";print(held);}
+  return true;}
+ return false;}
+function shellIntr(){
+ if(ttyS.echo)print(promptPrefix()+buf+ttyCharName(ttyS.intr));
+ buf="";contBuf="";
+ if(ed)ed.mode=null;
+ else if(traps[2]){var tc=runTrapCmd(2);if(tc.out)print(tc.out);}
+ setPrompt();}
+function shellQuit(){
+ if(ttyS.echo)print(promptPrefix()+buf+ttyCharName(ttyS.quit));
+ buf="";
+ if(!ed&&traps[3]){var tq=runTrapCmd(3);if(tq.out)print(tq.out);}
+ setPrompt();}
 term.addEventListener("keydown",function(e){
  if(phase==="boot"||phase==="wait"||phase==="panic"){e.preventDefault();return;}
+ var code=ttyCtrlCode(e);
  if(phase==="run"){
   e.preventDefault();
-  if(e.ctrlKey||e.metaKey){
-   var rk=e.key.toLowerCase();
-   if(rk==="c")fgInterrupt(2);
-   else if(e.key==="\\")fgInterrupt(3);
-   // ^Z does nothing: no job control in 1979
-  }
+  if(ttyFlow(code))return;
+  if(!ttyS.raw&&code&&code===ttyS.intr)fgInterrupt(2);
+  else if(!ttyS.raw&&code&&code===ttyS.quit)fgInterrupt(3);
+  // ^Z does nothing: no job control in 1979
   return;
  }
  if(phase==="login"||phase==="console"||phase==="bootdev"){
@@ -7149,12 +7258,25 @@ term.addEventListener("keydown",function(e){
    else if(phase==="console")submitConsole();
    else submitBootDev();}
   else if(e.key==="Backspace"){buf=buf.slice(0,-1);setPrompt();}
-  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="u"){buf="";setPrompt();}
-  else if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){buf+=e.key;setPrompt();}
+  else if(code){
+   if(ttyFlow(code))return;
+   if(phase==="login"&&!ttyS.raw&&code===ttyS.intr){
+    if(ttyS.echo)print("login: "+buf+ttyCharName(ttyS.intr));
+    buf="";setPrompt();}
+   else if(phase==="login"&&!ttyS.raw&&code===ttyS.eof&&!buf){
+    if(ttyS.echo)print("login: "+ttyCharName(ttyS.eof));
+    setPrompt();}}
+  else if(e.key.length===1&&!e.altKey){
+   // the console monitor and bootstrap are not the tty:
+   // no #/@ editing there, just the word. getty/login is.
+   if(phase==="login")ttyAddChar(e.key,"login: ");
+   else{buf+=e.key;setPrompt();}}
   return;
  }
  if(moreState&&!moreState.suspended){
   e.preventDefault();
+  if(code&&ttyFlow(code))return;
+  if(ttyS.stopped)return; // output held, pager waits too
   if(e.ctrlKey||e.metaKey){
    var mk=e.key.toLowerCase();
    if(mk==="c")moreKey("c",true);
@@ -7169,36 +7291,53 @@ term.addEventListener("keydown",function(e){
   else if(e.key==="Escape")moreKey("Escape");
   else if(e.key.length===1&&!e.altKey)moreKey(e.key);
   return;}
- if(slTimer){e.preventDefault();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="c")stopSl(true);return;}
+ if(slTimer){e.preventDefault();
+  if(code&&ttyFlow(code))return;
+  if(!ttyS.raw&&code&&code===ttyS.intr)stopSl(true);return;}
  if(e.isComposing||e.key==="Unidentified")return;
- if(e.ctrlKey||e.metaKey){
-  var k=e.key.toLowerCase();
-  if(k==="c"){e.preventDefault();print((ed?"":(contBuf?"> ":promptStr()))+buf+"^C");buf="";contBuf="";if(ed)ed.mode=null;
-   else if(traps[2]){var tc=runTrapCmd(2);if(tc.out)print(tc.out);}
-   setPrompt();}
-  else if(e.key==="\\"){e.preventDefault();print((ed?"":promptStr())+buf+"^\\");buf="";
-   if(!ed&&traps[3]){var tq=runTrapCmd(3);if(tq.out)print(tq.out);}
-   setPrompt();}
-  else if(k==="z"){e.preventDefault();}
-  else if(k==="l"){e.preventDefault();clearScreen();setPrompt();}
-  else if(k==="u"){e.preventDefault();buf="";setPrompt();}
-  else if(k==="d"&&!ed&&!buf){e.preventDefault();print(promptStr()+"^D");if(singleUser)goMulti();else doLogout();}
+ if(code||e.ctrlKey||e.metaKey){
+  e.preventDefault();
+  if(ttyFlow(code))return;
+  if(ttyS.raw)return; // raw: no signals, no editing
+  if(code&&code===ttyS.intr)shellIntr();
+  else if(code&&code===ttyS.quit)shellQuit();
+  else if(code&&ttyS.kill&&code===ttyS.kill)
+   ttyKillLine(promptPrefix());
+  else if(code&&ttyS.erase&&code===ttyS.erase){
+   buf=buf.slice(0,-1);setPrompt();}
+  else if(code&&code===ttyS.eof){
+   if(ed&&ed.mode){ed.mode=null;setPrompt();}
+   else if(!ed&&buf)submit(); // ^D flushes the line as-is
+   else if(!ed){
+    if(ttyS.echo)print(promptPrefix()+ttyCharName(ttyS.eof));
+    if(singleUser)goMulti();else doLogout();}}
+  else if(code==="\x0c"){clearScreen();setPrompt();} // ^L redraw
+  // ^Z, ^U and friends do nothing unless stty says so
   return;
  }
  if(e.key==="Enter"){e.preventDefault();submit();}
- else if(e.key==="Backspace"){e.preventDefault();buf=buf.slice(0,-1);setPrompt();}
+ else if(e.key==="Backspace"){
+  // a glass tty sends DEL; it erases too, # is the default
+  e.preventDefault();buf=buf.slice(0,-1);setPrompt();}
  else if(e.key==="ArrowUp"){e.preventDefault();if(hpos>0){hpos--;buf=history[hpos]||"";setPrompt();}}
  else if(e.key==="ArrowDown"){e.preventDefault();if(hpos<history.length){hpos++;buf=history[hpos]||"";setPrompt();}}
  else if(e.key==="Tab"||e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();}
- else if(e.key.length===1&&!e.altKey){e.preventDefault();buf+=e.key;setPrompt();}
+ else if(e.key.length===1&&!e.altKey){
+  e.preventDefault();ttyAddChar(e.key,promptPrefix());}
 });
-// mobile keyboards that skip keydown
+// mobile keyboards that skip keydown: same discipline, so
+// # and @ edit on the phone too, backspace still erases
 lineEl.addEventListener("beforeinput",function(e){
  e.preventDefault();
  if(phase==="boot"||phase==="wait"||phase==="panic"||phase==="run")return;
+ if(ttyS.stopped&&moreState)return;
  if(phase==="login"||phase==="console"||phase==="bootdev"){
-  if(e.inputType==="insertText"&&e.data){buf+=e.data;setPrompt();}
-  else if(e.inputType==="deleteContentBackward"){buf=buf.slice(0,-1);setPrompt();}
+  if(e.inputType==="insertText"&&e.data)
+   for(var i=0;i<e.data.length;i++){
+    if(phase==="login")ttyAddChar(e.data[i],"login: ");
+    else{buf+=e.data[i];setPrompt();}}
+  else if(e.inputType==="deleteContentBackward"){
+   buf=buf.slice(0,-1);setPrompt();}
   else if(e.inputType==="insertParagraph"||e.inputType==="insertLineBreak"){
    if(phase==="login")submitLogin();
    else if(phase==="console")submitConsole();
@@ -7213,15 +7352,23 @@ lineEl.addEventListener("beforeinput",function(e){
    moreKey("Enter");
   return;}
  if(slTimer)return;
- if(e.inputType==="insertText"&&e.data){buf+=e.data;setPrompt();}
- else if(e.inputType==="deleteContentBackward"){buf=buf.slice(0,-1);setPrompt();}
- else if(e.inputType==="insertParagraph"||e.inputType==="insertLineBreak"){submit();}
+ if(e.inputType==="insertText"&&e.data)
+  for(var j=0;j<e.data.length;j++)
+   ttyAddChar(e.data[j],promptPrefix());
+ else if(e.inputType==="deleteContentBackward"){
+  buf=buf.slice(0,-1);setPrompt();}
+ else if(e.inputType==="insertParagraph"||e.inputType==="insertLineBreak")
+  submit();
 });
 term.addEventListener("paste",function(e){
  e.preventDefault();
  if((phase!=="shell"&&phase!=="console"&&phase!=="bootdev")||slTimer||moreState)return;
  var t=(e.clipboardData||window.clipboardData).getData("text");
- buf+=t.replace(/[\r\n]+/g," ");setPrompt();
+ t=t.replace(/[\r\n]+/g," ");
+ // paste goes through the discipline too, like typing fast
+ if(phase==="shell")
+  for(var i=0;i<t.length;i++)ttyAddChar(t[i],promptPrefix());
+ else{buf+=t;setPrompt();}
 });
 term.addEventListener("click",focusTerm);
 boot();
@@ -7239,6 +7386,7 @@ window.__unixTest={exec:exec,startMore:startMore,moreKey:moreKey,
  memInfo:function(){return{mem:MEM_USER,resident:residentBytes(),
   total:totalProcBytes(),load:loadAvg};},
  fgInterrupt:fgInterrupt,execAsync:execAsyncTop,
+ getTty:function(){return Object.assign({},ttyS);},ttyAddChar:ttyAddChar,
  ioDelay:function(line){return ioDelayForNode(shParse(line));},access:access,
  flushNotices:flushNotices,getTraps:function(){return Object.assign({},traps);}};
 })();
