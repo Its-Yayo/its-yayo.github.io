@@ -53,24 +53,24 @@ function F(content,mode){return{type:"f",content:content||"",mode:mode===undefin
 function D(children,mode){return{type:"d",children:children||{},mode:mode===undefined?0o755:mode,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++};}
 function DEV(name){return{type:"c",content:"",mode:0o666,owner:curOwner,group:curOwner,mtime:epoch79,ino:nextIno++,dev:name};}
 function bin(names){var o={};names.forEach(function(n){o[n]=F("",0o755);});return D(o);}
-var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt","yes","cron","update","nm","size","strip","adb","ld","as"];
+var CMDS=["ls","ll","cd","pwd","cat","cp","mv","rm","mkdir","rmdir","echo","whoami","uname","ps","date","ed","chmod","chown","df","du","grep","wc","head","tail","clear","man","more","touch","help","sync","true","false","tty","who","env","set","ln","file","sleep","kill","test","cal","stty","od","strings","sort","uniq","tee","diff","find","mount","wall","mail","passwd","su","expr","umask","ioctl","sl","exit","logout","sh","awk","sed","mt","tar","dump","restor","jobs","nohup","nice","cc","fsck","mkfs","umount","crypt","yes","cron","update","at","uucp","uux","uustat","uucico","atrun","nm","size","strip","adb","ld","as"];
 var BUILTINS=["cd","pwd","echo","set","umask","exit","logout","export","readonly","shift","break","continue","return","read","eval","trap","wait","jobs",":","."]; // these live in sh, the rest live in /bin
 // fake fs
 function freshFS(){return D({
- bin:bin(CMDS.filter(function(c){return BUILTINS.indexOf(c)<0;})), // builtins have no file, they are sh itself
+ bin:bin(CMDS.filter(function(c){return BUILTINS.indexOf(c)<0&&c!=="uucico"&&c!=="atrun";})), // builtins have no file, they are sh itself
  dev:D({console:DEV("0, 0"),tty:DEV("2, 0"),tty0:DEV("2, 0"),null:DEV("1, 3"),rk0:DEV("0, 0"),rk1:DEV("0, 1"),mt0:DEV("3, 0")}),
  etc:D({
   passwd:F("root::0:0:the superuser:/:/bin/sh\ndaemon::1:1:system daemons:/:/bin/sh\nbin::2:2:binary owner:/bin:/bin/sh\nsys::3:3:system:/usr/sys:/bin/sh\nadm::4:4:accounting:/usr/adm:/bin/sh\nuucp::5:5:unix to unix copy:/usr/spool/uucppublic:/bin/sh\nnobody::32767:32767:unprivileged user:/nonexistent:/bin/sh\nyayo::1000:1000:Yayo:/usr/yayo:/bin/sh\n"),
   group:F("root::0:\ndaemon::1:\nbin::2:\nsys::3:\nadm::4:\nuucp::5:\nyayo::1000:\n"),
   motd:F("Yayix 1.0.1\n\nPlease log out when done.\n"),
-  rc:F("echo 'booting yayix'\ndate\ncron\nupdate\n")
+  rc:F("echo 'booting yayix'\ndate\ncron\nupdate\n/usr/lib/uucp/uucico\n")
  }),
  tmp:D({},0o1777),
  usr:D({
   bin:bin(["ar","nroff","troff","lint","yacc","lex"]),
-  lib:D({"libc.a":F("!<arch>\n",0o644),crontab:F("# minute hour day month weekday command\n# cron reads this file every minute, as root.\n")}),
+  lib:D({"libc.a":F("!<arch>\n",0o644),atrun:F("",0o755),uucp:D({uucico:F("",0o755),"L.sys":F("# system schedule device speed phone login\nresearch Any ACU 1200 5550101 ogin: uuresearch\ncbosgd Any ACU 1200 5550102 ogin: uucbosgd\ndecvax Never ACU 1200 5550103 ogin: uudecvax\n",0o644),"L-devices":F("ACU tty0 - 1200 Hayes\n",0o644)}),crontab:F("# minute hour day month weekday command\n* * * * * /usr/lib/atrun\n")}),
   man:D({man1:D({ls:F("LS(1)\n\nls - list contents of directory\n"),ed:F("ED(1)\n\ned - text editor\n")})}),
-  spool:D({uucppublic:D({}),mail:D({})}),
+  spool:D({uucppublic:D({},0o1777),uucp:D({"LOGFILE":F("",0o644)},0o1777),at:D({},0o1777),mail:D({},0o1777)}),
   yayo:D({notes:F("observacion\npresencia\nintencion\ncalma\n")}),
   adm:D({}),sys:D({}),
   src:D({README:F("small tools, sharp edges.\n")})
@@ -458,7 +458,13 @@ var MAN={
  find:"FIND(1)\n\nfind path ... [-name pattern]\n     [-type f|d] [-print]\n\nWalk the file trees named and print\nthe names that match. -name matches\nthe last component, -type f files\nonly, -type d directories only.",
  mount:"MOUNT(8)\n\nmount [device directory]\n\nWith no arguments, list the mounted\nfile systems. With arguments, mount\nthe file system on device at the\ndirectory.",
  wall:"WALL(1)\n\nwall\n\nRead a message from the standard\ninput and write it to all terminals.",
- mail:"MAIL(1)\n\nmail [user]\n\nWith no argument, read your mail.\nWith a user name, send the standard\ninput to that user as mail.",
+ mail:"MAIL(1)\n\nmail [user ...]\n\nWith no argument, read your mail.\nWith a user name, send the standard\ninput to that user as mail. A name\nwith ! in it, as in research!ken,\nis sent by uucp; it is queued, and\ntravels when the call is made.",
+ at:"AT(1)\n\nat time [file]\nat -l\nat -r job ...\n\nRun commands at a later time. The\ncommands are read from file, or the\nstandard input. Time may be 1730,\n17:30, noon, midnight, tomorrow, or\nnow + 10 minutes. -m mails any\noutput. -l lists your jobs; -r\nremoves them. Jobs are kept in\n/usr/spool/at and run by atrun.",
+ atrun:"ATRUN(8)\n\natrun\n\nRun at jobs that are due. cron\nruns it every minute.",
+ uucp:"UUCP(1)\n\nuucp [-m] file system!file\n\nCopy a file to another system.\nThe request is queued in\n/usr/spool/uucp; uucico makes the\ncall. A destination of ~/file is\nput in the public directory there.\n-m mails a note when it is sent.",
+ uux:"UUX(1)\n\nuux system!command [arg ...]\n\nQueue a command for another system,\nwith the standard input as its\ninput. Mail is sent this way, as\nuux system!rmail user.",
+ uustat:"UUSTAT(1)\n\nuustat [-k job]\n\nPrint the uucp queue: job, system,\nwhat is waiting, and why. -k kills\na job of your own.",
+ uucico:"UUCICO(8)\n\nuucico [-r1]\n\nThe uucp daemon. It reads the\nqueue in /usr/spool/uucp and calls\nthe systems named in\n/usr/lib/uucp/L.sys, at the times\nthat file allows. A system that is\nnot in L.sys is not called; its\njobs wait in the queue.",
  passwd:"PASSWD(1)\n\npasswd [user]\n\nChange a password. A user may\nchange only his own; the super-user\nmay change any.",
  su:"SU(1)\n\nsu [-] [user]\n\nBecome another user. The default is\nthe super-user. With -, set HOME\nand change to that directory.",
  expr:"EXPR(1)\n\nexpr arg ...\n\nEvaluate the expression and print\nthe result. Operators + - * / %,\n= != < <= > >=, and the functions\nlength, substr, index and match.",
@@ -718,10 +724,10 @@ var procs=[],fgProc=null,pendingNotices=[],traps={},dispatchCtx=null;
 // processes must fit in that, the rest are swapped out whole
 // to a 1m swap area, the V7 way: no paging, whole images.
 var MEM_USER=478208,SWAP_SIZE=1048576,NPROC=64,PIPE_CAP=4096;
-var initProc=null,shProc=null,gettyProc=null,cronProc=null,updateProc=null;
+var initProc=null,shProc=null,gettyProc=null,cronProc=null,updateProc=null,uucicoProc=null;
 var schedTimer=null,loadAvg=0,lastCronMinute=-1,lastUpdateAt=0;
 var PROC_SIZE={init:16384,sh:49152,getty:16384,login:24576,cron:24576,
- update:8192,yes:8192,sleep:24576,ps:24576,ed:32768,awk:65536,
+ update:8192,uucico:32768,at:16384,atrun:16384,uucp:24576,uux:24576,uustat:16384,yes:8192,sleep:24576,ps:24576,ed:32768,awk:65536,
  sed:32768,cc:98304,more:32768,grep:24576,sort:49152,cat:16384,
  head:16384,tail:16384,wc:16384,tee:16384,tar:49152,fsck:49152,
  mkfs:32768,sh_:49152};
@@ -807,6 +813,233 @@ function trySwapIn(p,cb){
   if(p.state==="Z")return;
   p.resident=true;p.lastRun=Date.now();cb();},
   Math.min(800,60+p.size/256));}
+
+// ---- uucp and at. nothing travels at once: mail to a bang
+// address, uucp and uux are queued as C. and D. files in
+// /usr/spool/uucp, and uucico calls the neighbour named in
+// /usr/lib/uucp/L.sys when that file allows it. the transfer
+// takes as long as the bytes take at the line speed. a job
+// for a system that is not in L.sys waits; edit L.sys and it
+// goes. at jobs wait in /usr/spool/at for atrun, which cron
+// runs every minute; kill cron and they wait.
+var uucpSeq=1,uucpSending=null;
+function uucpLog(msg){
+ var savedU=env.USER,savedO=curOwner;env.USER="root";curOwner="root";
+ writeFile("/usr/spool/uucp/LOGFILE",
+  "uucico "+new Date().toDateString()+" "+msg+"\n",true);
+ env.USER=savedU;curOwner=savedO;}
+function uucpSystems(){
+ var n=nodeAt("/usr/lib/uucp/L.sys"),o={};
+ if(!n||n.type!=="f")return o;
+ n.content.split("\n").forEach(function(l){
+  l=l.trim();if(!l||l[0]==="#")return;
+  var f=l.split(/\s+/);
+  o[f[0]]={name:f[0],sched:f[1]||"Any",speed:+f[3]||1200};});
+ return o;}
+function uucpSchedOk(sys,now){
+ var sc=sys.sched;
+ if(/^never$/i.test(sc))return false;
+ if(/^any$/i.test(sc))return true;
+ var m=sc.match(/^(\d{3,4})-(\d{3,4})$/);
+ if(!m)return true;
+ function mins(t){t=t.padStart(4,"0");
+  return +t.slice(0,2)*60+ +t.slice(2);}
+ var cur=now.getHours()*60+now.getMinutes(),
+  a=mins(m[1]),b=mins(m[2]);
+ return a<=b?cur>=a&&cur<b:cur>=a||cur<b;}
+function uucpJobs(){
+ var dir=nodeAt("/usr/spool/uucp"),jobs=[];
+ if(!dir||dir.type!=="d")return jobs;
+ Object.keys(dir.children).sort().forEach(function(name){
+  if(name.indexOf("C.")!==0)return;
+  var n=dir.children[name];if(!n||n.type!=="f")return;
+  var j={file:name};
+  n.content.split("\n").forEach(function(l){
+   var i=l.indexOf(" ");
+   if(i>0)j[l.slice(0,i)]=l.slice(i+1);});
+  j.id=j.id||name;j.attempts=+j.attempts||0;
+  j.queued=+j.queued||0;j.next=+j.next||0;
+  jobs.push(j);});
+ return jobs;}
+function uucpSaveJob(j){
+ var keys=["id","kind","from","dest","data","cmd","arg","notify",
+  "queued","next","attempts","why"];
+ var text=keys.map(function(k){
+  return k+" "+String(j[k]===undefined?"":j[k]).replace(/\n/g," ");
+ }).join("\n")+"\n";
+ var savedU=env.USER,savedO=curOwner;
+ env.USER="root";curOwner="root";
+ var w=writeFile("/usr/spool/uucp/"+j.file,text,false);
+ env.USER=savedU;curOwner=savedO;
+ return w;}
+function uucpQueue(kind,dest,data,cmd,arg,notify){
+ var dir=nodeAt("/usr/spool/uucp");
+ if(!dir||dir.type!=="d")return "uucp: no spool directory\n";
+ var seq=String(uucpSeq++).padStart(4,"0");
+ var sys=dest.split("!")[0].slice(0,6);
+ var id=sys+"A"+seq;
+ var dname="D."+sys+"A"+seq,cname="C."+sys+"A"+seq;
+ var w=writeFile("/usr/spool/uucp/"+dname,data,false);
+ if(w&&typeof w==="string")return w;
+ var j={file:cname,id:id,kind:kind,from:env.USER,dest:dest,
+  data:dname,cmd:cmd||"",arg:arg||"",notify:notify?"1":"",
+  queued:Date.now(),next:0,attempts:0,why:"queued"};
+ w=uucpSaveJob(j);
+ if(w&&typeof w==="string")return w;
+ uucpLog(id+" queued for "+dest);
+ return "";}
+function deliverMail(user,from,body){
+ if(!users()[user])return false;
+ var savedU=env.USER,savedO=curOwner;
+ env.USER="root";curOwner="root";
+ writeFile("/usr/spool/mail/"+user,
+  "From "+from+" "+new Date().toDateString()+"\n"+body+
+  (body.endsWith("\n")?"":"\n"),true);
+ var spool=nodeAt("/usr/spool/mail");
+ if(spool&&spool.children[user]){
+  spool.children[user].mode=0o600;
+  spool.children[user].owner=user;
+  spool.children[user].group=primaryGroup(user);}
+ env.USER=savedU;curOwner=savedO;
+ return true;}
+function uucpFinish(j,data){
+ var parts=j.dest.split("!");
+ if(parts.length>1){ // forward: one hop is done, the rest wait
+  j.dest=parts.slice(1).join("!");
+  j.queued=Date.now();j.next=Date.now()+1500;j.attempts=0;
+  j.why="forwarded, waiting for "+j.dest.split("!")[0];
+  uucpSaveJob(j);
+  uucpLog(j.id+" forwarded toward "+j.dest);
+  return;}
+ var dir=nodeAt("/usr/spool/uucp");
+ if(j.kind==="mail"){
+  if(j.dest==="yayix"||j.dest==="yayo"){
+   // addressed to this system: arg is the user
+   if(!deliverMail(j.arg,j.from,data))
+    uucpLog(j.id+" no such user "+j.arg);
+  }else uucpLog(j.id+" mail delivered to "+j.dest+"!"+j.arg);
+ }else if(j.kind==="file"){
+  if(j.dest==="yayix"||j.dest==="yayo"){
+   var path=j.arg.indexOf("~/")===0?
+    "/usr/spool/uucppublic/"+j.arg.slice(2):j.arg;
+   var savedU=env.USER,savedO=curOwner;
+   env.USER="root";curOwner="root";
+   writeFile(path,data,false);
+   env.USER=savedU;curOwner=savedO;
+   uucpLog(j.id+" file arrived at "+path);
+  }else uucpLog(j.id+" file sent to "+j.dest+"!"+j.arg);
+ }else{ // uux
+  if(j.dest==="yayix"||j.dest==="yayo"){
+   if(j.cmd==="rmail")deliverMail(j.arg,j.from,data);
+   else{
+    var out="";
+    try{out=execNode(shParse(j.cmd+" "+j.arg),{stdin:data}).out;}
+    catch(e){out="";}
+    uucpLog(j.id+" ran "+j.cmd+" here");}
+  }else uucpLog(j.id+" ran "+j.cmd+" on "+j.dest);}
+ if(j.notify)deliverMail(j.from,"uucp",
+  "uucp job "+j.id+" to "+j.dest+" is done.\n");
+ if(dir){delete dir.children[j.file];
+  if(j.data)delete dir.children[j.data];}
+ markDirty("/usr/spool/uucp");}
+function uucpTick(){
+ if(!uucicoProc||uucicoProc.state==="Z"||dead)return;
+ var now=Date.now();
+ if(uucpSending){
+  if(now<uucpSending.until)return;
+  var done=uucpSending;uucpSending=null;
+  uucicoProc.state="S";
+  var dir=nodeAt("/usr/spool/uucp");
+  var dn=dir&&dir.children[done.job.data];
+  if(!dn){uucpLog(done.job.id+" data file gone, job dropped");
+   if(dir)delete dir.children[done.job.file];return;}
+  uucpFinish(done.job,dn.content);
+  return;}
+ var systems=uucpSystems();
+ var jobs=uucpJobs();
+ for(var i=0;i<jobs.length;i++){
+  var j=jobs[i];
+  if(j.next&&now<j.next)continue;
+  var hop=j.dest.split("!")[0];
+  if(hop==="yayix"||hop==="yayo"){
+   // local delivery still goes through the queue, briefly
+   j.why="local delivery";uucpSaveJob(j);
+   uucpSending={job:j,until:now+600};
+   uucicoProc.state="R";return;}
+  var sys=systems[hop];
+  if(!sys){
+   j.attempts++;j.next=now+10000;
+   j.why=hop+" not in L.sys";
+   uucpSaveJob(j);
+   uucpLog(j.id+" cannot call "+hop+": not in L.sys");
+   continue;}
+  if(!uucpSchedOk(sys,new Date())){
+   j.why="waiting for call time to "+hop;
+   j.next=now+10000;uucpSaveJob(j);continue;}
+  var dir2=nodeAt("/usr/spool/uucp");
+  var data=dir2&&dir2.children[j.data];
+  if(!data){
+   uucpLog(j.id+" data file gone, job dropped");
+   if(dir2)delete dir2.children[j.file];continue;}
+  // dial, log in, then the bytes at line speed: 1200 baud
+  // is about 120 characters a second
+  var ms=1200+data.content.length*1000/Math.max(30,sys.speed/10);
+  j.why="calling "+hop;j.attempts++;
+  uucpSaveJob(j);
+  uucpLog(j.id+" calling "+hop+" at "+sys.speed+" baud");
+  uucpSending={job:j,until:now+Math.min(30000,ms)};
+  uucicoProc.state="R";
+  return;}}
+function atParseTime(args){
+ // returns {when, used} or null. V7 forms, no frills.
+ var now=new Date(),t;
+ if(!args.length)return null;
+ if(/^now$/i.test(args[0])){
+  t=new Date(now.getTime());
+  if(args[1]==="+"&&/^\d+$/.test(args[2]||"")){
+   var n=+args[2],unit=(args[3]||"minutes").toLowerCase();
+   var mult=/^hour/.test(unit)?3600000:/^day/.test(unit)?86400000:
+    /^week/.test(unit)?604800000:60000;
+   return{when:new Date(t.getTime()+n*mult),used:4};}
+  return{when:t,used:1};}
+ if(/^noon$/i.test(args[0])||/^midnight$/i.test(args[0])){
+  t=new Date(now);t.setHours(/^noon$/i.test(args[0])?12:0,0,0,0);
+  if(t<=now)t.setDate(t.getDate()+1);
+  return{when:t,used:1};}
+ if(/^tomorrow$/i.test(args[0])){
+  t=new Date(now);t.setDate(t.getDate()+1);
+  return{when:t,used:1};}
+ var m=args[0].match(/^(\d{1,2}):?(\d{2})$/);
+ if(m&&+m[1]<24&&+m[2]<60){
+  t=new Date(now);t.setHours(+m[1],+m[2],0,0);
+  if(t<=now)t.setDate(t.getDate()+1);
+  return{when:t,used:1};}
+ return null;}
+function atJobs(){
+ var dir=nodeAt("/usr/spool/at"),jobs=[];
+ if(!dir||dir.type!=="d")return jobs;
+ Object.keys(dir.children).sort().forEach(function(name){
+  var n=dir.children[name];if(!n||n.type!=="f")return;
+  var m=n.content.match(/^# at (\d+) (\S+) (\S+) ([01])\n/);
+  if(!m)return;
+  jobs.push({file:name,when:+m[1],user:m[2],cwd:m[3],
+   mail:m[4]==="1",body:n.content.slice(m[0].length)});});
+ return jobs;}
+function atrunDue(){
+ var now=Date.now(),ran=0;
+ atJobs().forEach(function(j){
+  if(j.when>now)return;
+  var dir=nodeAt("/usr/spool/at");
+  if(dir)delete dir.children[j.file];
+  var node;try{node=shParse(j.body);}catch(e){return;}
+  var p=mkProc({ppid:1,user:j.user,
+   uid:(users()[j.user]||{}).uid||0,cmd:"at "+j.file,
+   node:node,bg:false,daemonChild:true,tty:"?",state:"S",
+   cwd:j.cwd,remaining:15,ignore:{2:1,3:1}});
+  p.cronJob=true;p.mailTo=j.mail?j.user:null;
+  p.mailFrom="at";p.runUser=j.user;p.runCwd=j.cwd;
+  armProc(p);ran++;});
+ return ran;}
 function cronField(spec,val){
  if(spec==="*")return true;
  return spec.split(",").some(function(part){
@@ -851,6 +1084,7 @@ function schedTick(){
  loadAvg=loadAvg*0.95+run.length*0.05;
  swapper();
  if(cronProc&&cronProc.state!=="Z")cronCheck(new Date());
+ uucpTick();
  if(updateProc&&updateProc.state!=="Z"&&now-lastUpdateAt>=30000){
   lastUpdateAt=now;
   disks.rk0.dirty=false;disks.rk1.dirty=false;}}
@@ -860,10 +1094,12 @@ function startScheduler(){
 function startDaemon(name){
  if(name==="cron"&&cronProc&&cronProc.state!=="Z")return cronProc;
  if(name==="update"&&updateProc&&updateProc.state!=="Z")return updateProc;
+ if(name==="uucico"&&uucicoProc&&uucicoProc.state!=="Z")return uucicoProc;
  var p=mkProc({ppid:1,user:"root",uid:0,cmd:name,daemon:true,
   tty:"?",state:"S",cwd:"/",ignore:{1:1,2:1,3:1}});
  if(name==="cron"){cronProc=p;lastCronMinute=-1;}
  if(name==="update"){updateProc=p;lastUpdateAt=Date.now();}
+ if(name==="uucico")uucicoProc=p;
  return p;}
 function spawnGetty(){
  if(gettyProc&&gettyProc.state!=="Z")return gettyProc;
@@ -1043,6 +1279,7 @@ function finishProc(p,status,sig){
  if(p.daemon){
   if(p===cronProc)cronProc=null;
   if(p===updateProc)updateProc=null;
+  if(p===uucicoProc){uucicoProc=null;uucpSending=null;}
   if(p===gettyProc)gettyProc=null;
   if(p===shProc)shProc=null;
   reapProc(p);return;}
@@ -1072,6 +1309,9 @@ function runBgProc(p){
  var seqBefore=fgDoneSeq;
  var out="",status=0,sentinel=null;
  traps=ignoredTraps();trap0=null;
+ if(p.runUser){env.USER=p.runUser;env.LOGNAME=p.runUser;
+  curOwner=p.runUser;cwd=p.runCwd||cwd;env.PWD=cwd;}
+ if(p.cronJob&&!p.runUser){env.USER="root";curOwner="root";}
  captureDepth++;
  try{
   out=execNode(p.node,{stdin:""}).out;
@@ -1104,16 +1344,8 @@ function runBgProc(p){
   finishProc(p,status,0);return;
  }
  if(p.cronJob){
-  if(out){
-   var savedU=env.USER,savedO=curOwner;
-   env.USER="root";curOwner="root";
-   writeFile("/usr/spool/mail/root",
-    "From cron "+new Date().toDateString()+"\n"+out,true);
-   var spool=nodeAt("/usr/spool/mail");
-   if(spool&&spool.children.root){
-    spool.children.root.mode=0o600;
-    spool.children.root.owner="root";}
-   env.USER=savedU;curOwner=savedO;}
+  if(out&&(p.mailTo===undefined||p.mailTo))
+   deliverMail(p.mailTo||"root",p.mailFrom||"cron",out);
   finishProc(p,status,0);reapProc(p);return;}
  if(out)print(out);
  finishProc(p,status,0);
@@ -2118,7 +2350,7 @@ function runOne(argv,stdin){
   // the shell runs synchronously, so one chunk stands in.
   var yline=(args[0]!==undefined?args[0]:"y")+"\n";
   return yline.repeat(Math.ceil(8192/yline.length));}
- case "cron":case "update":{
+ case "cron":case "update":case "uucico":{
   if(args.length)return usage(cmd);
   if(env.USER!=="root")return err("permission denied");
   startDaemon(cmd);return "";}
@@ -2972,22 +3204,115 @@ function runOne(argv,stdin){
   if(!wmsg)return usage("wall");
   return "\nBroadcast message from "+env.USER+" (tty0) ...\n\n"+wmsg;}
  case "mail":{
-  bad=badOpt("","mail [user]");if(bad)return bad;
-  if(args.length>1)return usage("mail [user]");
+  bad=badOpt("","mail [user ...]");if(bad)return bad;
   var spool=nodeAt("/usr/spool/mail");
   if(args.length){
-   if(!users()[args[0]])return err(args[0]+": no such user");
-   var body=stdin||"";
-   if(spool){var entry="From "+env.USER+" "+new Date().toDateString()+"\n"+(body||"(no message)")+"\n";
-    var mw=writeFile("/usr/spool/mail/"+args[0],entry,true);
-    if(mw&&typeof mw==="string")return mw;
-    var nm=spool.children[args[0]];
-    if(nm){nm.mode=0o600;nm.owner=args[0];nm.group=primaryGroup(args[0]);}}
+   var body=stdin||"(no message)\n",merr="";
+   for(var mi=0;mi<args.length;mi++){
+    var dest=args[mi];
+    if(dest.indexOf("!")>=0){
+     // bang address: queue it, uucico carries it
+     var hops=dest.split("!"),user=hops.pop();
+     var q=uucpQueue("mail",hops.join("!"),body,"rmail",user,false);
+     if(q)merr+=q;
+    }else if(!users()[dest])merr+=err(dest+": no such user");
+    else if(!deliverMail(dest,env.USER,body))
+     merr+=err(dest+": cannot deliver");}
+   if(merr){lastStatus=1;return merr;}
    return "";
   }
   var mine=spool&&spool.children[env.USER];
   if(!mine||!mine.content)return "No mail.\n";
   var mtext=mine.content;mine.content="";return mtext;}
+ case "uucp":{
+  bad=badOpt("m","uucp [-m] file system!file");if(bad)return bad;
+  var uargs=rest();
+  if(uargs.length!==2)return usage("uucp [-m] file system!file");
+  if(uargs[0].indexOf("!")>=0)
+   return err("remote source: ask the other system");
+  var src=nodeAt(uargs[0]);
+  if(!src||src.type!=="f")return err(uargs[0]+": no such file");
+  if(!canRead(src))return err(uargs[0]+": permission denied");
+  var bang=uargs[1].indexOf("!");
+  if(bang<0)return err(uargs[1]+": not a uucp address");
+  var q2=uucpQueue("file",uargs[1].slice(0,bang),src.content,
+   "",uargs[1].slice(bang+1),flags().indexOf("m")>=0);
+  if(q2){lastStatus=1;return q2;}
+  return "";}
+ case "uux":{
+  if(!args.length)return usage("uux system!command [arg ...]");
+  var bang2=args[0].indexOf("!");
+  if(bang2<0)return err(args[0]+": not a uux address");
+  var q3=uucpQueue("x",args[0].slice(0,bang2),stdin||"",
+   args[0].slice(bang2+1),args.slice(1).join(" "),false);
+  if(q3){lastStatus=1;return q3;}
+  return "";}
+ case "uustat":{
+  bad=badOpt("k","uustat [-k job]");if(bad)return bad;
+  var sargs=rest();
+  if(flags().indexOf("k")>=0){
+   if(sargs.length!==1)return usage("uustat [-k job]");
+   var jobs0=uucpJobs(),found=null;
+   jobs0.forEach(function(j){if(j.id===sargs[0])found=j;});
+   if(!found)return err(sargs[0]+": no such job");
+   if(env.USER!=="root"&&found.from!==env.USER)
+    return err("permission denied");
+   var sdir=nodeAt("/usr/spool/uucp");
+   if(sdir){delete sdir.children[found.file];
+    if(found.data)delete sdir.children[found.data];}
+   return "";}
+  if(sargs.length)return usage("uustat [-k job]");
+  var jobs=uucpJobs();
+  if(!jobs.length)return "uucp queue is empty\n";
+  return jobs.map(function(j){
+   var what=j.kind==="mail"?"mail to "+j.dest+"!"+j.arg:
+    j.kind==="file"?"file to "+j.dest+"!"+j.arg:
+    j.cmd+" on "+j.dest;
+   return j.id+" "+j.from+" "+what+
+    (j.why?" ("+j.why+")":"")+"\n";}).join("");}
+ case "at":{
+  var aargs=args.slice(),amail=false;
+  if(aargs[0]==="-m"){amail=true;aargs=aargs.slice(1);}
+  if(aargs[0]==="-l"){
+   var mine2=atJobs().filter(function(j){
+    return env.USER==="root"||j.user===env.USER;});
+   if(!mine2.length)return "no at jobs\n";
+   return mine2.map(function(j){
+    return j.file+" "+new Date(j.when).toString()+"\n";}).join("");}
+  if(aargs[0]==="-r"){
+   if(aargs.length<2)return usage("at -r job ...");
+   var aerr="",adir=nodeAt("/usr/spool/at");
+   aargs.slice(1).forEach(function(name){
+    var job=null;
+    atJobs().forEach(function(j){if(j.file===name)job=j;});
+    if(!job)aerr+=err(name+": no such job");
+    else if(env.USER!=="root"&&job.user!==env.USER)
+     aerr+=err("permission denied");
+    else if(adir)delete adir.children[name];});
+   if(aerr){lastStatus=1;return aerr;}
+   return "";}
+  var parsed=atParseTime(aargs);
+  if(!parsed)return usage("at time [file]");
+  var rest2=aargs.slice(parsed.used),abody=stdin||"";
+  if(rest2.length===1){
+   var af=nodeAt(rest2[0]);
+   if(!af||af.type!=="f")return err(rest2[0]+": no such file");
+   abody=af.content;}
+  else if(rest2.length>1)return usage("at time [file]");
+  if(!abody)return err("no commands");
+  var aname=String(parsed.when.getFullYear()).slice(2)+
+   String(Math.floor((parsed.when-new Date(parsed.when.getFullYear(),0,0))/86400000)).padStart(3,"0")+
+   "."+String(parsed.when.getHours()).padStart(2,"0")+
+   String(parsed.when.getMinutes()).padStart(2,"0")+
+   "."+String(uucpSeq++).padStart(2,"0");
+  var aw=writeFile("/usr/spool/at/"+aname,
+   "# at "+parsed.when.getTime()+" "+env.USER+" "+cwd+
+   " "+(amail?"1":"0")+"\n"+abody,false);
+  if(aw&&typeof aw==="string"){lastStatus=1;return aw;}
+  return "job "+aname+" at "+parsed.when.toString()+"\n";}
+ case "atrun":{
+  if(args.length)return usage("atrun");
+  atrunDue();return "";}
  case "passwd":{
   bad=badOpt("","passwd [user]");if(bad)return bad;
   if(args.length>1)return usage("passwd [user]");
@@ -9350,7 +9675,7 @@ function dispatchExec(argv,stdin,ctx,exe,exePath){
    return{sentinel:out,status:0};
   var status;
   if(out==="__FAIL__"){out="";status=1;}
-  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc","fsck","mkfs","mount","umount","crypt","more","as","ld","nm","size","strip","adb"].indexOf(base)>=0)status=lastStatus;
+  else if(["diff","expr","awk","sed","mt","tar","dump","restor","kill","cc","fsck","mkfs","mount","umount","crypt","more","as","ld","nm","size","strip","adb","mail","uucp","uux","uustat","at","atrun","uucico"].indexOf(base)>=0)status=lastStatus;
   else status=statusOf(out,base);
   lastStatus=status;
   if(looksLikeError(out)&&status!==0)return{out:"",err:out,status:status};
@@ -10617,7 +10942,7 @@ window.__unixTest={exec:exec,startMore:startMore,moreKey:moreKey,
   return{pid:p.pid,ppid:p.ppid,user:p.user,cmd:p.cmd,state:p.state,
   jobNo:p.jobNo,nice:p.nice,nohup:p.nohup,status:p.status,sig:p.sig,
   bg:p.bg,size:p.size,resident:p.resident,cpuMs:p.cpuMs};});},
- cronCheck:cronCheck,
+ cronCheck:cronCheck,uucpTick:uucpTick,uucpJobs:uucpJobs,atJobs:atJobs,atrunDue:atrunDue,
  memInfo:function(){return{mem:MEM_USER,resident:residentBytes(),
   total:totalProcBytes(),load:loadAvg};},
  fgInterrupt:fgInterrupt,execAsync:execAsyncTop,
