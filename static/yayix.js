@@ -94,9 +94,18 @@ function ttyDefaults(){return{baud:9600,echo:true,raw:false,
  cbreak:false,crmod:true,tabs:true,erase:"#",kill:"@",
  intr:"\x03",quit:"\x1c",eof:"\x04",start:"\x11",stop:"\x13",
  stopped:false};}
-var tape={online:false,pos:0,files:[]}; // mt0: files separated by file marks, pos = next file
-var disks={rk0:{size:4872,isize:304,dirty:false,formatted:true,orphans:[]},
- rk1:{size:4872,isize:304,dirty:false,formatted:false,fs:null,mountPoint:null,saved:null,orphans:[]}};
+// devices have state, and the state is causal. mt0 is a reel:
+// 2400 feet, 800 bpi, 45 ips forward, 150 ips rewind. pos is
+// the next file; the physical position in inches is derived
+// from the files before it, gaps and file marks included, so
+// status, rewind and fsf can never disagree. rk0/rk1 are RK05
+// packs: 203 cylinders, heads that sit where the last seek
+// left them, and a pack that must spin up before it is ready.
+var tape={online:false,pos:0,files:[]};
+var disks={rk0:{size:4872,isize:304,dirty:false,formatted:true,orphans:[],
+  spinning:true,cyl:0},
+ rk1:{size:4872,isize:304,dirty:false,formatted:false,fs:null,
+  mountPoint:null,saved:null,orphans:[],spinning:false,cyl:0}};
 function markDirty(path){
  var abs=path?pathOf(path):cwd;
  if(disks.rk1.mountPoint&&(abs===disks.rk1.mountPoint||
@@ -472,7 +481,7 @@ var MAN={
  break:"BREAK(1)\n\nbreak [n]\n\nLeave the enclosing for or while\nloop, or n levels of loops.\nA shell built-in command.",
  continue:"CONTINUE(1)\n\ncontinue [n]\n\nResume the next iteration of the\nenclosing loop, or of the nth\nenclosing loop. A shell built-in\ncommand.",
  return:"RETURN(1)\n\nreturn [n]\n\nReturn from a shell function with\nstatus n. A shell built-in command.",
- mt:"MT(1)\n\nmt [-f device] command [count]\n\nControl a magnetic tape. Commands:\nonline, offline, rewind, fsf, bsf,\neof, eom, erase and status. The\ndefault device is /dev/mt0. The\ntape must be put online before use.\nReading or writing moves the tape\npast a file mark; writing truncates\nwhatever followed on the tape.",
+ mt:"MT(1)\n\nmt [-f device] command [count]\n\nControl a magnetic tape. Commands:\nonline, offline, rewind, fsf, bsf,\neof, eom, erase and status. The\ndefault device is /dev/mt0, a 2400\nfoot reel at 800 bpi. The tape\nmust be put online before use; it\nloads at the load point. Reading\nor writing moves the tape past a\nfile mark; writing truncates\nwhatever followed on the tape.\nStatus reports the file and the\ndistance from the load point.\nRewind and spacing take time in\nproportion to the tape moved.",
  tar:"TAR(1)\n\ntar key [name ...]\n\nTape archive. The key is c to\ncreate, x to extract, t to list the\ncontents, r to append, with v for\nverbose and f to name the archive\nfile. Without f the archive is the\ntape, /dev/mt0. Directories are\ntaken with all their contents.\n  tar cf /dev/mt0 file ...\n  tar tf /dev/mt0\n  tar xf /dev/mt0 [name ...]",
  dump:"DUMP(8)\n\ndump [level]f archive file-system\n\nCopy a file system to tape. Level 0\nis a complete dump. The tape must\nbe online.\n  dump 0f /dev/mt0 /",
  restor:"RESTOR(8)\n\nrestor key archive\n\nRestore a file system from a dump\ntape. The key is r to restore, t to\nlist, x to extract named files, and\nf to name the archive. Restoring is\ndone into the current directory.",
@@ -505,7 +514,49 @@ function showPanic(text){
  setTimeout(scroll,60);
 }
 
-// magnetic tape, mt0. a file mark ends each file on the tape
+// magnetic tape, mt0. a file mark ends each file on the tape.
+// records are 512 bytes with an inter-record gap; a file mark
+// takes room too. time is scaled down from the real drive,
+// but always in proportion to the tape that must move.
+var TAPE_INCHES=2400*12; // one reel
+function tapeFileBytes(f){
+ if(f.kind==="raw")return f.data.length;
+ return f.entries.reduce(function(a,e){
+  return a+512+(e.type==="f"?e.content.length:0);},0);}
+function tapeFileInches(f){
+ var b=tapeFileBytes(f);
+ return b/800+Math.max(1,Math.ceil(b/512))*0.6+3.5;}
+function tapeInches(upto){
+ var n=upto===undefined?tape.pos:upto,sum=0;
+ for(var i=0;i<n&&i<tape.files.length;i++)
+  sum+=tapeFileInches(tape.files[i]);
+ return sum;}
+function tapeFeet(upto){return Math.floor(tapeInches(upto)/12);}
+function tapeMoveMs(inches,ips){ // scaled 4:1, never instant
+ return Math.round(240+inches/ips*250);}
+function tapeStatus(){
+ if(!tape.online)return "mt0: offline, no tape\n";
+ return "mt0: online, file "+tape.pos+" of "+tape.files.length+
+  ", "+tapeFeet()+" feet from load point"+
+  (tape.pos===0?", at load point":"")+
+  (tape.pos>=tape.files.length?", at end of recorded tape":"")+"\n";}
+// RK05: 203 cylinders, 2 heads, 12 sectors a track. a file
+// lives at a fixed block, so it lives at a fixed cylinder;
+// the heads travel there and stay there. seek is 10 ms
+// track to track, 85 ms across the pack, plus rotation.
+function cylOfPath(path){
+ var a=pathOf(path),h=0;
+ for(var i=0;i<a.length;i++)h=(h*31+a.charCodeAt(i))>>>0;
+ return Math.floor((h%4872)/24);}
+function diskSeekMs(name,path){
+ var d=disks[name],target=cylOfPath(path||"/");
+ var dist=Math.abs(target-d.cyl);d.cyl=target;
+ return Math.round(22+dist*75/202);}
+function spinUpMs(name){ // first touch of a cold pack
+ var d=disks[name];
+ if(d.spinning)return 0;
+ d.spinning=true; // it spins up even if the command is cut
+ return 1400;}
 function tapeCheck(cmd){
  if(!nodeAt("/dev/mt0")){lastStatus=1;return cmd+": /dev/mt0: no such file or directory\n";}
  if(!tape.online){lastStatus=1;return cmd+": /dev/mt0: offline, no tape\n";}
@@ -513,7 +564,16 @@ function tapeCheck(cmd){
 }
 function tapeWrite(file){ // writing cuts the tape here, the rest is gone
  tape.files=tape.files.slice(0,tape.pos);
+ var room=TAPE_INCHES-tapeInches();
+ if(tapeFileInches(file)>room){
+  lastStatus=1;
+  if(file.kind==="raw"&&room>4){ // what fits, stays; the rest is lost
+   var keep=Math.max(0,Math.floor((room-3.5)*800/1.94));
+   tape.files.push({kind:"raw",data:file.data.slice(0,keep)});
+   tape.pos=tape.files.length;}
+  return "mt0: end of tape, write error\n";}
  tape.files.push(file);tape.pos=tape.files.length;
+ return "";
 }
 function tapeRead(cmd,kind){
  var bad=tapeCheck(cmd);if(bad)return{error:bad};
@@ -604,7 +664,7 @@ function extractEntries(entries,filter){
 function archiveWrite(dest,file,cmd){
  if(pathOf(dest)==="/dev/mt0"){
   var bad=tapeCheck(cmd);if(bad)return bad;
-  tapeWrite(file);return "";
+  return tapeWrite(file);
  }
  var w=writeFile(dest,"yayix archive\n"+JSON.stringify(file)+"\n",false);
  if(w){lastStatus=1;return typeof w==="string"?w:"";}
@@ -1504,11 +1564,11 @@ function psRows(){
  procs.forEach(function(p){ensureProc(p);rows.push(p);});
  return rows.sort(function(a,b){return a.pid-b.pid;});
 }
-// ---- waiting, 1979 style. an RK05 seeks in tens of ms and the
-// platter turns under the heads; a tape rewind takes seconds;
-// the console runs at 9600 baud, about 960 characters a second.
-// commands that touch the disk wait for it, in proportion to
-// the blocks and files they touch. ^C interrupts the wait.
+// ---- waiting, 1979 style. the heads seek from wherever they
+// were left, a cold pack spins up, tape moves at 45 ips and
+// rewinds at 150, scaled down but in proportion. the console
+// runs at 9600 baud, about 960 characters a second. ^C cuts
+// the wait; the heads and the tape stay where they got to.
 function countNodes(n){
  if(!n||n.type!=="d")return 1;
  var c=1;Object.keys(n.children).forEach(function(k){
@@ -1517,7 +1577,14 @@ function countNodes(n){
 function ioDelayForArgv(argv){
  if(!argv.length)return 0;
  var cmd=argv[0].split("/").pop(),args=argv.slice(1);
- var seek=57; // average seek plus half a revolution, RK05
+ function seekTo(x){return diskSeekMs(diskOfPath(x),x);}
+ var seekPaths=args.filter(function(a){
+  return a[0]!=="-"&&a!=="/dev/mt0";});
+ var seek=(seekPaths.length?seekPaths:[cwd]).reduce(
+  function(a,x){return a+seekTo(x);},0);
+ if(args.some(function(a){return pathOf(a)==="/dev/rk1";})||
+    seekPaths.some(function(x){return diskOfPath(x)==="rk1";}))
+  seek+=spinUpMs("rk1");
  function blocksOf(a){
   var n=nodeAt(a);if(!n)return 1;
   if(n.type==="d")return countNodes(n);
@@ -1557,29 +1624,44 @@ function ioDelayForArgv(argv){
    var bytes=fileArgs().reduce(function(a,x){
     var n=nodeAt(x);return a+(n?size(n):0);},0);
    d=380+Math.floor(bytes/18);break;}
-  case "fsck":d=420+countNodes(root)*5;break;
-  case "mkfs":d=1250;break;
-  case "mount":case "umount":d=seek+120;break;
+  case "fsck":d=seek+420+countNodes(root)*5;
+   disks.rk0.cyl=202;if(disks.rk1.spinning)disks.rk1.cyl=202;break;
+  case "mkfs":d=seek+1250;disks.rk1.cyl=202;break;
+  case "mount":d=seek+120;break;
+  case "umount":d=seek+120;disks.rk1.cyl=0;break;
   case "mt":{
    var sub=args.filter(function(a){return a[0]!=="-";})[0]||"";
    var cnt=parseInt(args[args.length-1],10);
    if(isNaN(cnt)||cnt<1)cnt=1;
-   if(sub==="rewind"||sub==="rew")
-    d=900+tape.pos*280+tape.files.length*90;
+   if(sub==="status")d=30;
+   else if(sub==="rewind"||sub==="rew")
+    d=tapeMoveMs(tapeInches(),150);
    else if(sub==="offline"||sub==="offl"||sub==="rewoffl")
-    d=1100+tape.pos*280;
-   else if(sub==="erase")d=1900;
-   else if(sub==="fsf"||sub==="bsf")d=380*cnt;
-   else if(sub==="eom")d=500+tape.files.length*160;
-   else if(sub==="online"||sub==="onl")d=420;
-   else d=seek;
+    d=tapeMoveMs(tapeInches(),150)+300;
+   else if(sub==="erase")
+    d=tapeMoveMs(tapeInches(tape.files.length),45)+400;
+   else if(sub==="fsf")
+    d=tapeMoveMs(tapeInches(Math.min(tape.files.length,
+     tape.pos+cnt))-tapeInches(),45);
+   else if(sub==="bsf")
+    d=tapeMoveMs(tapeInches()-tapeInches(
+     Math.max(0,tape.pos-cnt)),45);
+   else if(sub==="eom")
+    d=tapeMoveMs(tapeInches(tape.files.length)-tapeInches(),45);
+   else if(sub==="online"||sub==="onl")d=620;
+   else d=240;
    break;}
   case "tar":case "dump":case "restor":{
    var toTape=args.some(function(a){return a==="/dev/mt0";})||
     !args.some(function(a){return a.indexOf("/")>=0;});
    var bytes2=fileArgs().reduce(function(a,x){
     var n=nodeAt(x);return a+(n?totalSize(n):0);},0);
-   d=(toTape?620:seek+160)+Math.floor(bytes2/26);
+   d=toTape?tapeMoveMs(Math.max(tapeFileInches(
+     {kind:"raw",data:"x".repeat(Math.min(bytes2,200000))}),
+     tape.pos<tape.files.length?
+      tapeFileInches(tape.files[tape.pos]):0),45)
+     +Math.floor(bytes2/60)
+    :seek+160+Math.floor(bytes2/26);
    break;}
   case "mail":case "passwd":case "su":case "wall":
    d=seek+25;break;
@@ -2219,7 +2301,8 @@ function runOne(argv,stdin){
    if(csrc.type==="d")return err(srcs[0]+": is a directory");
    if(csrc.type==="f"&&!canRead(csrc))
     return err(srcs[0]+": permission denied");
-   tapeWrite({kind:"raw",data:csrc.type==="f"?csrc.content:""});
+   var tw=tapeWrite({kind:"raw",data:csrc.type==="f"?csrc.content:""});
+   if(tw){lastStatus=1;return "cp: "+tw;}
    if(cmd==="mv"){var mq=parentOf(srcs[0]);if(mq&&mq.parent)delete mq.parent.children[mq.name];}
    return "";}
   if(pathOf(srcs[0])==="/dev/mt0"&&srcs.length===2){
@@ -2612,18 +2695,22 @@ function runOne(argv,stdin){
    if(req==="DKIOCGSIZE")return "4872 sectors\n";
    var mnt="";
    mounts.forEach(function(m){if(m[0]==="/dev/"+dname)mnt=", mounted on "+m[1];});
-   return dname+": 203 cylinders 2 heads 12 sectors/track, 4872 sectors, 512 bytes/sector"+mnt+"\n";}
+   var dk=disks[dname];
+   return dname+": 203 cylinders 2 heads 12 sectors/track, "+
+    "4872 sectors, 512 bytes/sector, "+
+    (dk.spinning?"ready, head at cylinder "+dk.cyl:"not ready")+
+    mnt+"\n";}
   if(req.indexOf("MTIOC")===0){
    if(!isTape)return err(req+": inappropriate ioctl for device");
    if(rargs.length)return einval();
-   if(req==="MTIOCGET")return "mt0: tape "+(tape.online?
-    "online, file "+tape.pos+" of "+tape.files.length:"offline")+"\n";
+   if(req==="MTIOCGET")return tapeStatus();
    if(req==="MTIOCONL"){tape.online=true;return "";}
    if(req==="MTIOCOFFL"){tape.online=false;tape.pos=0;return "";}
    if(req==="MTIOCREW"){if(!tape.online)return err("mt0: no tape");
     tape.pos=0;return "";}
    if(req==="MTIOCEOF"){if(!tape.online)return err("mt0: no tape");
-    tapeWrite({kind:"raw",data:""});return "";}
+    var ie=tapeWrite({kind:"raw",data:""});
+    if(ie){lastStatus=1;return err(ie.trim());}return "";}
    return einval();}
   return einval();}
  case "od":{
@@ -2685,7 +2772,8 @@ function runOne(argv,stdin){
    if(pathOf(a)==="/dev/null")return;
    if(pathOf(a)==="/dev/tty"||pathOf(a)==="/dev/tty0")return;
    if(pathOf(a)==="/dev/mt0"){var tb2=tapeCheck("tee");
-    if(tb2)terr+=tb2;else tapeWrite({kind:"raw",data:tdata});return;}
+    if(tb2)terr+=tb2;else{var tw2=tapeWrite({kind:"raw",data:tdata});
+     if(tw2)terr+="tee: "+tw2;}return;}
    var ex=nodeAt(a);
    if(ex&&ex.type==="d"){terr+=err(a+": is a directory");return;}
    if(ex&&ex.type==="f"&&!canWrite(ex)){
@@ -2980,11 +3068,7 @@ function runOne(argv,stdin){
      Math.floor(mcount)!==mcount)
    return usage("mt [-f device] command [count]");
   lastStatus=0;
-  if(mcmd==="status"){
-   if(!tape.online)return "mt0: offline, no tape\n";
-   return "mt0: online, file "+tape.pos+" of "+tape.files.length+
-    (tape.pos===0?", at load point":"")+
-    (tape.pos>=tape.files.length?", at end of tape":"")+"\n";}
+  if(mcmd==="status")return tapeStatus();
   if(mcmd==="online"||mcmd==="onl"){
    if(!nodeAt("/dev/mt0")){lastStatus=1;
     return err("/dev/mt0: no such file or directory");}
@@ -2995,13 +3079,17 @@ function runOne(argv,stdin){
    case "offline":case "offl":case "rewoffl":
     tape.pos=0;tape.online=false;return "mt0: rewinding, offline\n";
    case "erase":tape.files=[];tape.pos=0;return "mt0: erasing\n";
-   case "eof":case "weof":tapeWrite({kind:"raw",data:""});return "";
+   case "eof":case "weof":{var we=tapeWrite({kind:"raw",data:""});
+    if(we){lastStatus=1;return "mt: "+we;}return "";}
    case "eom":tape.pos=tape.files.length;return "";
    case "fsf":
     if(tape.pos+mcount>tape.files.length){tape.pos=tape.files.length;
-     lastStatus=1;return err("/dev/mt0: end of tape, read error");}
+     lastStatus=1;return err("/dev/mt0: end of recorded tape, read error");}
     tape.pos+=mcount;return "";
-   case "bsf":tape.pos=Math.max(0,tape.pos-mcount);return "";
+   case "bsf":
+    if(mcount>tape.pos){tape.pos=0;lastStatus=1;
+     return err("/dev/mt0: beginning of tape, read error");}
+    tape.pos-=mcount;return "";
    default:lastStatus=1;return err(mcmd+": unknown command");
   }}
  case "tar":{
@@ -5962,7 +6050,8 @@ function writeFile(path,data,append){
  if(pathOf(path)==="/dev/null")return null;
  if(pathOf(path)==="/dev/mt0"){
   var tbad=tapeCheck("sh");if(tbad)return tbad;
-  tapeWrite({kind:"raw",data:data});return null;}
+  var tw3=tapeWrite({kind:"raw",data:data});
+  return tw3?"sh: "+tw3:null;}
  if(pathOf(path)==="/dev/tty"||pathOf(path)==="/dev/tty0"||
     pathOf(path)==="/dev/console")
   return{tty:data};
@@ -7067,6 +7156,7 @@ function submitBootDev(){
   return;}
  phase="wait";setPrompt();
  // rk05 seek, spin, load /yayix: a second of disk, then mem =
+ disks.rk0.spinning=true;disks.rk0.cyl=cylOfPath("/yayix");
  bootTimer=setTimeout(function(){
   bootTimer=null;
   print("mem = 478208");
@@ -7378,6 +7468,10 @@ window.__unixTest={exec:exec,startMore:startMore,moreKey:moreKey,
   files:moreState.files.length,msg:moreState.msg,
   searching:moreState.searching,suspended:!!moreState.suspended,
   prompt:morePromptText()}:null;},nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},isSingle:function(){return singleUser;},submitConsole:submitConsole,submitBootDev:submitBootDev,goMulti:goMulti,submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;},getTape:function(){return tape;},
+ getDisks:function(){return disks;},
+ tapeInfo:function(){return{online:tape.online,pos:tape.pos,
+  files:tape.files.length,feet:tapeFeet(),
+  totalFeet:tapeFeet(tape.files.length)};},
  getProcs:function(){return procs.map(function(p){ensureProc(p);
   return{pid:p.pid,ppid:p.ppid,user:p.user,cmd:p.cmd,state:p.state,
   jobNo:p.jobNo,nice:p.nice,nohup:p.nohup,status:p.status,sig:p.sig,
