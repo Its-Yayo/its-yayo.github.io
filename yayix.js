@@ -75,8 +75,8 @@ function freshFS(){return D({
   adm:D({}),sys:D({}),
   src:D({README:F("small tools, sharp edges.\n")})
  }),
- unix:F("yayix kernel, pdp-11/70, text+data 64k\n"+"\u0000".repeat(4096),0o755),
- "README":F("yayix 1.0.1\n\nIt is a small system. It runs\nin your browser, and it does not\nleave it. I made it as a toy.\n\nIt has a shell, an editor, and\nsmall tools. It has a disk, a\ntape, and a console. You can\nbreak it. Reload, and it boots\nagain.\n\nBoot it:\n  boot\n  rk(0,0)unix\n  ^D (or exit)\n\nTry:\n  ls -l /\n  cat /etc/motd\n  ed notes\n  help\n\nI built it with plain HTML, CSS,\nand JavaScript. It runs in your\nbrowser, and it has no server.\nIts files live in memory, and a\nreload resets it.\n\n--\n\nCopyright (c) Yayo.\n\nIt is NOT UNIX V7. It is a toy\nkernel, and I call it Yayix. I\nmade it inspired by UNIX V7.\n\nI had the idea to put it inside\nmy personal blog, Yayo's Mind,\nbecause I am a big fan of the\nhistory of C, UNIX, BSD, SunOS,\nSolaris, IRIX, and Unix in\ngeneral.\n\nI made it between an LLM and me,\nwith my instructions and my\nknowledge of JavaScript. I will\nchange things in it myself in\nthe future, when I can. It is\nnot my number one priority now,\nbecause of my studies.\n\n-- Yayo\n"),
+ yayix:F("yayix kernel, pdp-11/70, text+data 64k\n"+"\u0000".repeat(4096),0o755),
+ "README":F("yayix 1.0.1\n\nIt is a small system. It runs\nin your browser, and it does not\nleave it. I made it as a toy.\n\nIt has a shell, an editor, and\nsmall tools. It has a disk, a\ntape, and a console. You can\nbreak it. Reload, and it boots\nagain.\n\nBoot it:\n  boot\n  rk(0,0)yayix\n  ^D (or exit)\n\nTry:\n  ls -l /\n  cat /etc/motd\n  ed notes\n  help\n\nI built it with plain HTML, CSS,\nand JavaScript. It runs in your\nbrowser, and it has no server.\nIts files live in memory, and a\nreload resets it.\n\n--\n\nCopyright (c) Yayo.\n\nIt is NOT UNIX V7. It is a toy\nkernel, and I call it Yayix. I\nmade it inspired by UNIX V7.\n\nI had the idea to put it inside\nmy personal blog, Yayo's Mind,\nbecause I am a big fan of the\nhistory of C, UNIX, BSD, SunOS,\nSolaris, IRIX, and Unix in\ngeneral.\n\nI made it between an LLM and me,\nwith my instructions and my\nknowledge of JavaScript. I will\nchange things in it myself in\nthe future, when I can. It is\nnot my number one priority now,\nbecause of my studies.\n\n-- Yayo\n"),
  notes:F("observacion\npresencia\nintencion\ncalma\n")
 });}
 var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null;
@@ -2127,7 +2127,7 @@ function runOne(argv,stdin){
   if(!tg.length)return usage("rm [-rf] file ...");
   for(var pi2=0;pi2<tg.length;pi2++){
    var pp3=pathOf(tg[pi2]);
-   if(pp3==="/unix")return panicText("no kernel");
+   if(pp3==="/yayix")return panicText("no kernel");
    if(pp3==="/etc/passwd")return panicText("cannot open /etc/passwd");
    if(pp3==="/etc"&&fl2.indexOf("r")>=0)return panicText("cannot open /etc/passwd");
    if(pp3==="/"&&fl2.indexOf("r")>=0){root=D({});cwd="/";return panicText("root file system gone");}
@@ -2137,7 +2137,7 @@ function runOne(argv,stdin){
    if(pathOf(a)==="/"){
     if(fl2.indexOf("r")>=0){root=D({});cwd="/";return panicText("root file system gone");}
     r5+=err("/: is a directory");return;}
-   if(pathOf(a)==="/unix")return panicText("no kernel");
+   if(pathOf(a)==="/yayix")return panicText("no kernel");
    if(pathOf(a)==="/etc/passwd")return panicText("cannot open /etc/passwd");
    if(pathOf(a)==="/etc"&&fl2.indexOf("r")>=0)return panicText("cannot open /etc/passwd");
    var n=nodeAt(a);if(!n){if(fl2.indexOf("f")<0)r5+=err(a+": no such file or directory");return;}
@@ -2153,7 +2153,7 @@ function runOne(argv,stdin){
   var srcs=rest();
   if(srcs.length<2)return usage(cmd+" file1 file2");
   var dest=srcs[srcs.length-1],dn=nodeAt(dest),r6="";
-  if(cmd==="mv"&&srcs.slice(0,-1).some(function(s){return pathOf(s)==="/unix";}))
+  if(cmd==="mv"&&srcs.slice(0,-1).some(function(s){return pathOf(s)==="/yayix";}))
    return panicText("no kernel");
   if(cmd==="mv"&&srcs.slice(0,-1).some(function(s){return pathOf(s)==="/etc/passwd";}))
    return panicText("cannot open /etc/passwd");
@@ -6996,15 +6996,15 @@ function submitConsole(){
 }
 function submitBootDev(){
  var line=buf.trim();buf="";print(": "+line);
- if(line.replace(/\s+/g,"")!=="rk(0,0)unix"&&
-    line.replace(/\s+/g,"")!=="rk(0,0)/unix"){
+ if(line.replace(/\s+/g,"")!=="rk(0,0)yayix"&&
+    line.replace(/\s+/g,"")!=="rk(0,0)/yayix"){
   // no such kernel there: the bootstrap just asks again
   phase="wait";setPrompt();
   bootTimer=setTimeout(function(){
    phase="bootdev";print("Boot");setPrompt();focusTerm();},900);
   return;}
  phase="wait";setPrompt();
- // rk05 seek, spin, load /unix: a second of disk, then mem =
+ // rk05 seek, spin, load /yayix: a second of disk, then mem =
  bootTimer=setTimeout(function(){
   bootTimer=null;
   print("mem = 478208");
