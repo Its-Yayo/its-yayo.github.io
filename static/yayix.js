@@ -76,12 +76,12 @@ function freshFS(){return D({
   src:D({README:F("small tools, sharp edges.\n")})
  }),
  unix:F("yayix kernel, pdp-11/70, text+data 64k\n"+"\u0000".repeat(4096),0o755),
- "README":F("yayix 1.0.1\n\nIt is a small system. It runs\nin your browser, and it does not\nleave it. I made it as a toy.\n\nIt has a shell, an editor, and\nsmall tools. It has a disk, a\ntape, and a console. You can\nbreak it. Reload, and it boots\nagain.\n\nTry:\n  ls -l /\n  cat /etc/motd\n  ed notes\n  help\n\nI built it with plain HTML, CSS,\nand JavaScript. It runs in your\nbrowser, and it has no server.\nIts files live in memory, and a\nreload resets it.\n\n--\n\nCopyright (c) Yayo.\n\nIt is NOT UNIX V7. It is a toy\nkernel, and I call it Yayix. I\nmade it inspired by UNIX V7.\n\nI had the idea to put it inside\nmy personal blog, Yayo's Mind,\nbecause I am a big fan of the\nhistory of C, UNIX, BSD, SunOS,\nSolaris, IRIX, and Unix in\ngeneral.\n\nI made it between an LLM and me,\nwith my instructions and my\nknowledge of JavaScript. I will\nchange things in it myself in\nthe future, when I can. It is\nnot my number one priority now,\nbecause of my studies.\n\n-- Yayo\n"),
+ "README":F("yayix 1.0.1\n\nIt is a small system. It runs\nin your browser, and it does not\nleave it. I made it as a toy.\n\nIt has a shell, an editor, and\nsmall tools. It has a disk, a\ntape, and a console. You can\nbreak it. Reload, and it boots\nagain.\n\nBoot it:\n  boot\n  rk(0,0)unix\n  ^D (or exit)\n\nTry:\n  ls -l /\n  cat /etc/motd\n  ed notes\n  help\n\nI built it with plain HTML, CSS,\nand JavaScript. It runs in your\nbrowser, and it has no server.\nIts files live in memory, and a\nreload resets it.\n\n--\n\nCopyright (c) Yayo.\n\nIt is NOT UNIX V7. It is a toy\nkernel, and I call it Yayix. I\nmade it inspired by UNIX V7.\n\nI had the idea to put it inside\nmy personal blog, Yayo's Mind,\nbecause I am a big fan of the\nhistory of C, UNIX, BSD, SunOS,\nSolaris, IRIX, and Unix in\ngeneral.\n\nI made it between an LLM and me,\nwith my instructions and my\nknowledge of JavaScript. I will\nchange things in it myself in\nthe future, when I can. It is\nnot my number one priority now,\nbecause of my studies.\n\n-- Yayo\n"),
  notes:F("observacion\npresencia\nintencion\ncalma\n")
 });}
 var root=freshFS(), cwd="/", oldcwd="/", history=[], hpos=0, dead=false, ed=null;
 (function(){var y=nodeAt("/usr/yayo");if(y){y.owner="yayo";y.group="yayo";y.children.notes.owner="yayo";y.children.notes.group="yayo";}})();
-var phase="boot", bootTimer=null;
+var phase="console", bootTimer=null, singleUser=false;
 var moreState=null,captureDepth=0; // more pager, and stdout captured away from the tty
 var lastStatus=0, nextPid=88, grepHit=false, umaskVal=0o022, mounts=[["/dev/rk0","/"]];
 var env={HOME:"/",PATH:"/bin:/usr/bin",USER:"root",LOGNAME:"root",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
@@ -182,7 +182,7 @@ function scroll(){term.scrollTop=out.children.length?term.scrollHeight:0;}
 function clearScreen(){out.innerHTML="";term.scrollTop=0;}
 var contBuf="";
 function setPrompt(){
- lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"||phase==="run"?"":phase==="login"?"login: "+buf+"\u2588":(moreState&&!moreState.suspended)?morePromptText():(ed||dead?"":(contBuf?"> ":promptStr()))+buf+"\u2588";scroll();}
+ lineEl.textContent=phase==="boot"||phase==="wait"||phase==="panic"||phase==="run"?"":phase==="console"?"# "+buf+"\u2588":phase==="bootdev"?": "+buf+"\u2588":phase==="login"?"login: "+buf+"\u2588":(moreState&&!moreState.suspended)?morePromptText():(ed||dead?"":(contBuf?"> ":promptStr()))+buf+"\u2588";scroll();}
 function incompleteInput(text){
  var stripped="",i=0,q=null;
  while(i<text.length){
@@ -6226,6 +6226,7 @@ function startSl(f){
 
 function doLogout(){
  // session ends, the fake disk stays
+ singleUser=false;
  buf="";ed=null;moreState=null;history=[];hpos=0;lastStatus=0;umaskVal=0o022;
  cwd="/";oldcwd="/";curOwner="";
  env={HOME:"/",PATH:"/bin:/usr/bin",USER:"",LOGNAME:"",SHELL:"/bin/sh",TERM:"vt100",PWD:"/"};
@@ -6246,13 +6247,53 @@ function submitLogin(){
  flushNotices();
  setPrompt();focusTerm();
 }
+// boot, the 1979 way: the console sits at # until the operator
+// types boot, the bootstrap asks Boot :, the operator names the
+// kernel on its disk, the kernel prints mem = and init gives a
+// single-user shell. ^D (or exit) runs /etc/rc and getty/login.
+// no banner, no percentages: silence, prompts, one number.
 function boot(){
- var lines=["yayix 1.0.1 -- a small system, simulated","cpu0: pdp-11/70, 64k core, fpu","rk0: 2.5m disk, root on /dev/rk0","rk1: 2.5m disk, not mounted","mt0: tape, offline","tty0: console, 9600 baud"],i=0;
- setPrompt();
- (function next(){
-  if(i<lines.length){print(lines[i++]);bootTimer=setTimeout(next,2000);return;}
-  phase="login";bootTimer=null;setPrompt();focusTerm();
- })();
+ phase="console";singleUser=false;buf="";
+ setPrompt();focusTerm();
+}
+function submitConsole(){
+ var line=buf.trim();buf="";print("# "+line);
+ if(line!=="boot"){setPrompt();return;} // wrong word, silence, # again
+ phase="bootdev";print("Boot");setPrompt();focusTerm();
+}
+function submitBootDev(){
+ var line=buf.trim();buf="";print(": "+line);
+ if(line.replace(/\s+/g,"")!=="rk(0,0)unix"&&
+    line.replace(/\s+/g,"")!=="rk(0,0)/unix"){
+  // no such kernel there: the bootstrap just asks again
+  phase="wait";setPrompt();
+  bootTimer=setTimeout(function(){
+   phase="bootdev";print("Boot");setPrompt();focusTerm();},900);
+  return;}
+ phase="wait";setPrompt();
+ // rk05 seek, spin, load /unix: a second of disk, then mem =
+ bootTimer=setTimeout(function(){
+  bootTimer=null;
+  print("mem = 478208");
+  env.USER="root";env.LOGNAME="root";curOwner="root";
+  env.HOME="/";env.SHELL="/bin/sh";env.PWD="/";
+  cwd="/";oldcwd="/";singleUser=true;phase="shell";
+  setPrompt();focusTerm();
+ },1200);
+}
+function goMulti(){
+ // ^D in single-user: init runs /etc/rc, then getty and login
+ singleUser=false;buf="";contBuf="";phase="wait";setPrompt();
+ var rc=nodeAt("/etc/rc");
+ function toLogin(){
+  phase="login";print("\n");setPrompt();focusTerm();}
+ if(!rc||rc.type!=="f"){toLogin();return;}
+ try{
+  execAsyncTop("sh /etc/rc",function(res){
+   var clean=res.replace(/__EXIT__/g,"").replace(/__PANIC__[\s\S]*/,"");
+   if(clean)print(clean);
+   toLogin();});
+ }catch(e){toLogin();}
 }
 function submit(){
  var line=buf;buf="";setPrompt();
@@ -6338,7 +6379,7 @@ function finishSubmit(line){
    if(pani>=0){if(pani>0)print(res.slice(0,pani));showPanic(res.slice(pani+9));return;}
    if(phase==="panic"||dead&&root&&Object.keys(root.children).length===0&&res===""){showPanic("");return;}
    var exi=res.indexOf("__EXIT__");
-   if(exi>=0){if(exi>0)print(res.slice(0,exi));doLogout();return;}
+   if(exi>=0){if(exi>0)print(res.slice(0,exi));if(singleUser)goMulti();else doLogout();return;}
    printBaud(res,function(){
     if(dead&&root&&Object.keys(root.children).length===0)print("sh: /bin/sh: not found\n(reload to reboot)");
     flushNotices();
@@ -6363,9 +6404,12 @@ term.addEventListener("keydown",function(e){
   }
   return;
  }
- if(phase==="login"){
+ if(phase==="login"||phase==="console"||phase==="bootdev"){
   e.preventDefault();
-  if(e.key==="Enter")submitLogin();
+  if(e.key==="Enter"){
+   if(phase==="login")submitLogin();
+   else if(phase==="console")submitConsole();
+   else submitBootDev();}
   else if(e.key==="Backspace"){buf=buf.slice(0,-1);setPrompt();}
   else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="u"){buf="";setPrompt();}
   else if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){buf+=e.key;setPrompt();}
@@ -6400,7 +6444,7 @@ term.addEventListener("keydown",function(e){
   else if(k==="z"){e.preventDefault();}
   else if(k==="l"){e.preventDefault();clearScreen();setPrompt();}
   else if(k==="u"){e.preventDefault();buf="";setPrompt();}
-  else if(k==="d"&&!ed&&!buf){e.preventDefault();print(promptStr()+"^D");doLogout();}
+  else if(k==="d"&&!ed&&!buf){e.preventDefault();print(promptStr()+"^D");if(singleUser)goMulti();else doLogout();}
   return;
  }
  if(e.key==="Enter"){e.preventDefault();submit();}
@@ -6414,10 +6458,13 @@ term.addEventListener("keydown",function(e){
 lineEl.addEventListener("beforeinput",function(e){
  e.preventDefault();
  if(phase==="boot"||phase==="wait"||phase==="panic"||phase==="run")return;
- if(phase==="login"){
+ if(phase==="login"||phase==="console"||phase==="bootdev"){
   if(e.inputType==="insertText"&&e.data){buf+=e.data;setPrompt();}
   else if(e.inputType==="deleteContentBackward"){buf=buf.slice(0,-1);setPrompt();}
-  else if(e.inputType==="insertParagraph"||e.inputType==="insertLineBreak")submitLogin();
+  else if(e.inputType==="insertParagraph"||e.inputType==="insertLineBreak"){
+   if(phase==="login")submitLogin();
+   else if(phase==="console")submitConsole();
+   else submitBootDev();}
   return;
  }
  if(moreState&&!moreState.suspended){
@@ -6434,7 +6481,7 @@ lineEl.addEventListener("beforeinput",function(e){
 });
 term.addEventListener("paste",function(e){
  e.preventDefault();
- if(phase!=="shell"||slTimer||moreState)return;
+ if((phase!=="shell"&&phase!=="console"&&phase!=="bootdev")||slTimer||moreState)return;
  var t=(e.clipboardData||window.clipboardData).getData("text");
  buf+=t.replace(/[\r\n]+/g," ");setPrompt();
 });
@@ -6445,7 +6492,7 @@ window.__unixTest={exec:exec,startMore:startMore,moreKey:moreKey,
  getMore:function(){return moreState?{fi:moreState.fi,pos:moreState.pos,
   files:moreState.files.length,msg:moreState.msg,
   searching:moreState.searching,suspended:!!moreState.suspended,
-  prompt:morePromptText()}:null;},nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;},getTape:function(){return tape;},
+  prompt:morePromptText()}:null;},nodeAt:nodeAt,startEd:startEd,edCmd:edCmd,getEd:function(){return ed;},getCwd:function(){return cwd;},getEnv:function(){return env;},isDead:function(){return dead;},slFrame:slFrame,startSl:startSl,stopSl:stopSl,isSl:function(){return !!slTimer;},getPhase:function(){return phase;},isSingle:function(){return singleUser;},submitConsole:submitConsole,submitBootDev:submitBootDev,goMulti:goMulti,submitLogin:submitLogin,submit:submit,doLogout:doLogout,setBuf:function(v){buf=v;setPrompt();},incompleteInput:incompleteInput,getCont:function(){return contBuf;},getTape:function(){return tape;},
  getProcs:function(){return procs.map(function(p){return{pid:p.pid,ppid:p.ppid,
   user:p.user,cmd:p.cmd,state:p.state,jobNo:p.jobNo,nice:p.nice,
   nohup:p.nohup,status:p.status,sig:p.sig,bg:p.bg};});},
